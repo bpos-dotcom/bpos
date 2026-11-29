@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Product } from "@/data/products";
 import { priceWithUnit } from "@/lib/retail";
 import { bulkChoices, bulkUnitOf, cartCount, cleanOnlineQty, lineLabel, qtyText, stepQty } from "@/lib/bulk-online";
-import { OWN_OPTIONS, buildSelection, extrasPrice, extraCount, isAutoGroup, modifierProblem, optionName } from "@/lib/compound";
+import { OWN_OPTIONS, buildSelection, extrasPrice, selectionSummary, extraCount, isAutoGroup, modifierProblem, optionName } from "@/lib/compound";
 import {
   awaitingOnlinePayment,
   isAvailableOnline,
@@ -320,10 +320,7 @@ function Menu({
     const quantity = cleanOnlineQty(amount, unit);
     const selection = buildSelection(product, data.products, { [OWN_OPTIONS]: picks });
     const unitPrice = Number(product.price) + extrasPrice(selection.modifiers, selection.parts);
-    const summary = [
-      ...(selection.parts || []).map((p) => `${p.quantity > 1 ? `${p.quantity} ` : ""}${p.name}`),
-      ...(selection.modifiers || []).filter((m) => !m.extra).map((m) => m.name),
-    ].join(" · ");
+    const summary = selectionSummary(selection);
     const key = `${product.id}|${JSON.stringify(picks)}|${comment}`;
     setFlash(Number(product.id));
     window.clearTimeout(flashTimer.current);

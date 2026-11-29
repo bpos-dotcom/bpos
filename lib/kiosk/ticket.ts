@@ -10,6 +10,7 @@ import type { DeliveryTicket, TicketItem } from "@/lib/bridge/delivery-ticket";
 import { bagTicketHtml, type PaperWidth } from "@/lib/bridge/ticket-html";
 import { normalizeTicketLayouts, ticketQrFor } from "@/lib/ticket-layout";
 import { kioskLabel, type OnlineOrderData } from "@/lib/digital-menu";
+import { splitSummaryChoice } from "@/lib/compound";
 
 const SIZES: TicketSize[] = ["normal", "grande", "extra"];
 
@@ -55,15 +56,11 @@ export function kioskTicket(order: { folio: string; created_at: string; data: On
   const d = order.data;
   const items: TicketItem[] = d.lines.map((line, index) => {
     const qty = Number(line.quantity) || 1;
-    // El resumen viene como "Aderezo: Ranch · Refresco: Coca": cada parte es una elección
+    // El resumen viene como "Aderezo » Ranch · Refresco » Coca": cada parte es una elección
     const choices = String(line.summary || "")
       .split(" · ")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((s) => {
-        const i = s.indexOf(": ");
-        return i > 0 ? { qty: 1, name: s.slice(i + 2), price: null, question: s.slice(0, i) } : { qty: 1, name: s, price: null };
-      });
+      .filter((s) => s.trim())
+      .map((s) => ({ qty: 1, price: null, ...splitSummaryChoice(s) }));
     return {
       index,
       qty,
