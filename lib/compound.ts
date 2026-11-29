@@ -425,3 +425,25 @@ export function migrateComponents(products: Product[]): Product[] | null {
     return next;
   });
 }
+
+/**
+ * Texto de lo elegido para el pedido en línea y el kiosco, con la pregunta de
+ * cada opción ("¿Deseas agregar algún extra? » No, Gracias"), igual que en el
+ * ticket impreso: un "No, gracias" suelto no dice a qué se le contestó.
+ */
+export function selectionSummary(selection: { parts?: { quantity: number; name: string }[]; modifiers?: SoldModifier[] }) {
+  return [
+    ...(selection.parts || []).map((p) => `${p.quantity > 1 ? `${p.quantity} ` : ""}${p.name}`),
+    ...(selection.modifiers || []).filter((m) => !m.extra).map((m) => (m.group ? `${m.group} » ${m.name}` : m.name)),
+  ].join(" · ");
+}
+
+/** Separa un renglón del resumen en pregunta y respuesta ("Aderezo » Ranch"; los viejos decían "Aderezo: Ranch") */
+export function splitSummaryChoice(text: string): { question?: string; name: string } {
+  const s = text.trim();
+  for (const sep of [" » ", ": "]) {
+    const i = s.indexOf(sep);
+    if (i > 0) return { question: s.slice(0, i), name: s.slice(i + sep.length) };
+  }
+  return { name: s };
+}

@@ -18,7 +18,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Product } from "@/data/products";
 import { supabaseAdmin } from "@/lib/billing/mercadopago";
-import { OWN_OPTIONS, buildSelection, extrasPrice, modifierProblem } from "@/lib/compound";
+import { OWN_OPTIONS, buildSelection, extrasPrice, selectionSummary, modifierProblem } from "@/lib/compound";
 import {
   isAvailableOnline,
   isOpenNow,
@@ -372,10 +372,7 @@ function priceLines(pub: PublicMenu, incoming: IncomingLine[]): { lines: OnlineO
     const selection = buildSelection(withGroups, catalog, { [OWN_OPTIONS]: picks });
     const unitPrice = Math.round((Number(product.price) + extrasPrice(selection.modifiers, selection.parts)) * 100) / 100;
     const quantity = Math.max(1, Math.min(50, Math.round(Number(raw.quantity) || 1)));
-    const summary = [
-      ...(selection.parts || []).map((p) => `${p.quantity > 1 ? `${p.quantity} ` : ""}${p.name}`),
-      ...(selection.modifiers || []).filter((m) => !m.extra).map((m) => m.name),
-    ].join(" · ");
+    const summary = selectionSummary(selection);
     const comment = String(raw.comment || "").trim().slice(0, 140);
     lines.push({ productId: Number(product.id), name: product.name, quantity, unitPrice, picks: { [OWN_OPTIONS]: picks }, summary, ...(comment ? { comment } : {}) });
   }
