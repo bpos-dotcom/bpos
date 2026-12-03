@@ -75,6 +75,36 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   cloud2.stopCloudLink();
   check("archivos separados", fs.existsSync(path.join(dataDir, "agent-link.json")) && fs.existsSync(path.join(dataDir, "agent-link-prueba.json")));
 
+  // www.bpos.com.mx ya es Cloudflare: el Agent que quedó en la prueba se regresa solo
+  const fresh = () => (delete require.cache[require.resolve("../lib/cloud-link")], require("../lib/cloud-link"));
+  const start = (c) => c.startCloudLink({ dataDir, version: "2.0.28", handlers: {}, listPrinters: async () => [], applyStationPrinters: () => {} });
+  fs.writeFileSync(path.join(dataDir, "version-bpos.json"), JSON.stringify({ prueba: true }));
+  NUBES["https://www.bpos.com.mx/api/nube"] = { url: "https://otra.example/sb", key: "otra-llave-cloudflare", kind: "cloudflare" };
+  let cloud3 = fresh();
+  start(cloud3);
+  await wait(100);
+  check("si www es otra nube, se queda en la prueba", cloud3.getStatus().prueba && cloud3.getLinkInfo().agentId === "agente-cloudflare");
+  cloud3.stopCloudLink();
+
+  NUBES["https://www.bpos.com.mx/api/nube"] = { url: "https://www.bpos.com.mx/sb", key: "nube_publica_abcdef", kind: "cloudflare" };
+  cloud3 = fresh();
+  start(cloud3);
+  await wait(100);
+  s = cloud3.getStatus();
+  check("deja la prueba solo", !s.prueba && cloud3.getWebUrl() === "https://www.bpos.com.mx", s);
+  check("con la vinculación de la prueba (sin código)", s.linked && cloud3.getLinkInfo().agentId === "agente-cloudflare");
+  check("habla con la nube de www", cloud3.getNube().url === "https://www.bpos.com.mx/sb" && s.nubeKind === "Cloudflare", cloud3.getNube());
+  const viejo = JSON.parse(fs.readFileSync(path.join(dataDir, "agent-link-supabase.json"), "utf8"));
+  check("la vinculación de Supabase se guarda aparte", viejo.agentId === "agente-supabase");
+  await cloud3.submitOrder({ platform: "didi", orderId: "7", rawText: "z" });
+  check("los pedidos van a www", calls.filter((c) => c.endsWith("bpos_agent_submit_order")).pop().startsWith("https://www.bpos.com.mx/sb"));
+  cloud3.stopCloudLink();
+  cloud3 = fresh();
+  start(cloud3);
+  await wait(100);
+  check("al reiniciar sigue en www", !cloud3.getStatus().prueba && cloud3.getLinkInfo().agentId === "agente-cloudflare");
+  cloud3.stopCloudLink();
+
   console.log(`\n${ok} bien, ${bad} mal`);
   process.exit(bad ? 1 : 0);
 })().catch((e) => {

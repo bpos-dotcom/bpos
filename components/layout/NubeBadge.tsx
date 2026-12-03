@@ -1,7 +1,8 @@
 /**
- * Marca de agua "Versión Cloudflare" arriba a la derecha: sale solo cuando
- * B-POS se compiló para la nube de Cloudflare (NEXT_PUBLIC_BPOS_NUBE), así el
- * dueño sabe a simple vista qué versión está usando. No estorba los clics.
+ * Nubecita casi invisible abajo a la derecha: sale solo cuando B-POS se
+ * compiló para la nube de Cloudflare (NEXT_PUBLIC_BPOS_NUBE). Es para que el
+ * dueño lo note si se fija; los clientes del pedido en línea no la ven.
+ * No estorba los clics.
  */
 import { SUPABASE_URL } from "@/lib/supabase/client";
 
@@ -11,12 +12,8 @@ export const NUBE_KIND = process.env.NEXT_PUBLIC_BPOS_NUBE === "cloudflare" || S
 export function NubeBadge() {
   if (NUBE_KIND !== "cloudflare") return null;
   return (
-    <div
-      aria-hidden
-      data-nube-badge
-      className="pointer-events-none fixed right-2 top-1 z-[9999] select-none rounded-full border border-orange-400/60 bg-black/70 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-orange-300 shadow-lg backdrop-blur"
-    >
-      ☁️ Versión Cloudflare
+    <div aria-hidden data-nube-badge title="Cloudflare" className="pointer-events-none fixed bottom-0.5 right-1 z-[9999] select-none text-[9px] leading-none opacity-20 grayscale">
+      ☁
     </div>
   );
 }
