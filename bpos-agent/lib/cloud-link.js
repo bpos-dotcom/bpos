@@ -112,6 +112,7 @@ function getStatus() {
     branchName: link?.branchName || "",
     pending: readOutbox().length,
     prueba,
+    nubeKind: nube.url.endsWith("/sb") ? "Cloudflare" : "Supabase",
     webUrl: getWebUrl(),
   };
 }
@@ -411,6 +412,7 @@ function startCloudLink(opts) {
   }
   schedulePoll(500);
   outboxTimer = setInterval(() => void flushOutbox(), OUTBOX_EVERY_MS);
+  void leavePrueba().catch((error) => console.error("No se pudo dejar la versión de prueba:", error.message));
 }
 
 function stopCloudLink() {
@@ -454,9 +456,39 @@ async function setMode(next) {
   return getStatus();
 }
 
+/**
+ * Desde el 22 nov 2026 www.bpos.com.mx ya es Cloudflare, con la misma base que
+ * la versión de prueba. Un Agent que se quedó en la prueba se regresa solo a
+ * www.bpos.com.mx con la vinculación de la prueba (no pide código). Solo si
+ * www contesta que es Cloudflare con la misma llave pública (= misma nube);
+ * si no, se queda como está. La vinculación vieja de Supabase se guarda aparte.
+ */
+async function leavePrueba() {
+  if (!prueba) return false;
+  let www = null;
+  try {
+    const response = await fetch(`${WEB_URL}/api/nube`, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    const body = await response.json();
+    if (response.ok && body?.kind === "cloudflare") www = validNube(body);
+  } catch {
+    return false; // sin internet: se intenta al volver a abrir
+  }
+  if (!prueba || !www || www.key !== nube.key) return false;
+  const pruebaLink = readLink();
+  const linkWww = path.join(dataDir, "agent-link.json");
+  if (pruebaLink) {
+    if (fs.existsSync(linkWww)) fs.renameSync(linkWww, path.join(dataDir, "agent-link-supabase.json"));
+    fs.writeFileSync(linkWww, JSON.stringify(pruebaLink, null, 2), { encoding: "utf8", mode: 0o600 });
+  }
+  fs.writeFileSync(path.join(dataDir, "nube.json"), JSON.stringify(www));
+  console.log("B-POS Agent: www.bpos.com.mx ya es Cloudflare, se deja la versión de prueba");
+  await setMode(false);
+  return true;
+}
+
 /** A qué nube habla ahora (para la ventana y las pruebas) */
 function getNube() {
   return { ...nube };
 }
 
-module.exports = { startCloudLink, stopCloudLink, submitOrder, pair, unlink, onStatus, getStatus, getLinkInfo, getNube, refreshNube, validNube, setMode, getWebUrl, WEB_URL, PRUEBA_URL };
+module.exports = { startCloudLink, stopCloudLink, submitOrder, pair, unlink, onStatus, getStatus, getLinkInfo, getNube, refreshNube, validNube, setMode, leavePrueba, getWebUrl, WEB_URL, PRUEBA_URL };
