@@ -644,8 +644,9 @@ function Menu({
               <button
                 key={c}
                 onClick={() => goToMenu(c)}
-                className="shrink-0 rounded-full border px-3 py-1 text-sm font-bold"
-                style={category === c ? { background: color, borderColor: color, color: "#fff" } : { borderColor: "#fed7aa", background: "#fff" }}
+                // Sin elegir: clases (no estilo fijo) para que el modo oscuro las cambie a fondo oscuro y letra clara
+                className={`shrink-0 rounded-full border px-3 py-1 text-sm font-bold ${category === c ? "" : "border-orange-200 bg-white text-zinc-800"}`}
+                style={category === c ? { background: color, borderColor: color, color: "#fff" } : undefined}
               >
                 {c}
               </button>
@@ -656,7 +657,8 @@ function Menu({
             {grouped ? (
               categories.map((c) => (
                 <div key={c}>
-                  <h3 className="sticky top-0 z-[1] -mx-2 bg-white/95 px-2 py-1.5 text-sm font-black backdrop-blur">{c}</h3>
+                  {/* -top-2 tapa el relleno de arriba del recuadro: si no, ahí se asomaban los platillos al deslizar */}
+                  <h3 className="sticky -top-2 z-[1] -mx-2 bg-white px-2 py-1.5 text-sm font-black">{c}</h3>
                   <div className={`${itemsGrid} pb-2`}>{visible.filter((p) => (p.category || "Otros") === c).map((p) => item(p))}</div>
                 </div>
               ))
