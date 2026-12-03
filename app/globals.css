@@ -242,7 +242,7 @@ html.theme-light [class*="text-zinc-600"] { color: #71717a; }
 .menu-dark .to-orange-50 { --tw-gradient-to: #1c1917; }
 .menu-dark .from-white\/90 { --tw-gradient-from: rgba(12, 12, 14, 0.9); }
 .menu-dark .via-white\/50 { --tw-gradient-via: rgba(12, 12, 14, 0.5); }
-.menu-dark .border-orange-100, .menu-dark .border-zinc-100, .menu-dark .border-zinc-200, .menu-dark .border-zinc-300 { border-color: #3f3f46; }
+.menu-dark .border-orange-100, .menu-dark .border-orange-200, .menu-dark .border-zinc-100, .menu-dark .border-zinc-200, .menu-dark .border-zinc-300 { border-color: #3f3f46; }
 .menu-dark .text-zinc-900, .menu-dark .text-zinc-800, .menu-dark .text-zinc-700 { color: #f4f4f5; }
 .menu-dark .text-zinc-600 { color: #d4d4d8; }
 .menu-dark .text-zinc-500 { color: #a1a1aa; }
