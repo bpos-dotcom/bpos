@@ -192,8 +192,9 @@ async function submitOrder(order) {
       console.error("No se pudo subir el pedido a la nube (queda en espera):", error.message);
     }
   }
-  writeOutbox([...readOutbox(), order]);
-  setStatus({});
+  const outbox = [...readOutbox(), order];
+  writeOutbox(outbox);
+  setStatus({ pending: outbox.length });
   return { sent: false, duplicate: false };
 }
 
@@ -215,7 +216,8 @@ async function flushOutbox() {
     }
   }
   writeOutbox(left);
-  setStatus({});
+  // Con pending la ventana se entera aunque nada más cambie (antes se quedaba con el número viejo)
+  setStatus({ pending: left.length });
 }
 
 // ------------------------------------------------------------ vincular
@@ -491,4 +493,4 @@ function getNube() {
   return { ...nube };
 }
 
-module.exports = { startCloudLink, stopCloudLink, submitOrder, pair, unlink, onStatus, getStatus, getLinkInfo, getNube, refreshNube, validNube, setMode, leavePrueba, getWebUrl, WEB_URL, PRUEBA_URL };
+module.exports = { startCloudLink, stopCloudLink, submitOrder, flushOutbox, pair, unlink, onStatus, getStatus, getLinkInfo, getNube, refreshNube, validNube, setMode, leavePrueba, getWebUrl, WEB_URL, PRUEBA_URL };

@@ -8,6 +8,8 @@ import { ask } from "@/components/layout/Dialogs";
 import { useEffect, useState } from "react";
 import { DOWNLOAD_URL } from "@/components/layout/TopCorner";
 import { newPairingCode, unlinkAgent, useAgents } from "@/lib/agent/client";
+import { addAuditEvent } from "@/lib/audit";
+import { getCurrentUser } from "@/lib/auth";
 import { isCloudConfigured } from "@/lib/supabase/client";
 
 function ago(iso: string | null) {
@@ -61,6 +63,10 @@ export function AgentCard({ className = "" }: { className?: string }) {
     if (!(await ask(`¿Desvincular "${name || "B-POS Agent"}"?\n\nEsa computadora dejará de imprimir y de recibir pedidos de delivery hasta que la vuelvas a vincular.`, { ok: "Desvincular" }))) return;
     try {
       await unlinkAgent(id);
+      // Queda en la bitácora quién la desvinculó: esa computadora deja de imprimir y de recibir delivery
+      const user = getCurrentUser();
+      const label = name || "B-POS Agent";
+      addAuditEvent({ category: "Seguridad", action: "agent.unlink", description: `${user.name} desvinculó el B-POS Agent "${label}"`, userId: String(user.id), userName: user.name, entityId: id, metadata: { agentId: id, name: label } });
       await reload();
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "No se pudo desvincular.");

@@ -9,6 +9,7 @@ const wakePath = require.resolve("../lib/agent-wake");
 require.cache[wakePath] = { id: wakePath, filename: wakePath, loaded: true, exports: { startWake: () => {}, stopWake: () => {} } };
 
 const calls = [];
+let failSubmit = false;
 const NUBES = {
   "https://www.bpos.com.mx/api/nube": { url: "https://supa.example.co", key: "llave-supabase-123", kind: "supabase" },
   "https://bpos-nube.maderorecords.workers.dev/api/nube": { url: "https://bpos-nube.maderorecords.workers.dev/sb", key: "nube_publica_abcdef", kind: "cloudflare" },
@@ -22,6 +23,7 @@ global.fetch = async (url, init = {}) => {
     const where = m[1].includes("workers.dev") ? "cloudflare" : "supabase";
     if (m[2] === "bpos_agent_pair") return json({ token: `token-${where}`, agent_id: `agente-${where}`, business_name: "Burger Planet", branch_name: where });
     if (m[2] === "bpos_agent_poll") return json({ business_name: "Burger Planet", branch_name: where, jobs: [] });
+    if (m[2] === "bpos_agent_submit_order" && failSubmit) throw new Error("sin internet");
     if (m[2] === "bpos_agent_submit_order") return json({ duplicate: false, where, token: JSON.parse(init.body).p_token });
   }
   if (String(url).includes("/api/licencia")) return json({ success: false }, 400);
@@ -103,6 +105,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   start(cloud3);
   await wait(100);
   check("al reiniciar sigue en www", !cloud3.getStatus().prueba && cloud3.getLinkInfo().agentId === "agente-cloudflare");
+
+  // La ventana ve el número real de pedidos en espera: sube al quedarse sin internet y baja a 0 al subirlos
+  const seen = [];
+  const off = cloud3.onStatus((st) => seen.push(st.pending));
+  failSubmit = true;
+  await cloud3.submitOrder({ platform: "didi", orderId: "8", rawText: "a" });
+  await cloud3.submitOrder({ platform: "didi", orderId: "9", rawText: "b" });
+  check("sin internet la ventana ve 2 en espera", seen[seen.length - 1] === 2, seen);
+  failSubmit = false;
+  await cloud3.flushOutbox();
+  check("al subirlos la ventana ve 0 en espera", seen[seen.length - 1] === 0 && cloud3.getStatus().pending === 0, seen);
+  off();
   cloud3.stopCloudLink();
 
   console.log(`\n${ok} bien, ${bad} mal`);
