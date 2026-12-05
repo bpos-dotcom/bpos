@@ -24,12 +24,15 @@ export function trailingPrice(line: string): number | null {
   const amount = /,\d{2}$/.test(digits) ? Number(digits.replace(/\./g, "").replace(",", ".")) : Number(digits.replace(/,/g, ""));
   return money[1] ? -amount : amount;
 }
+export const UBER_PRODUCT = /^\s*\d{1,4}\s+[xX×]\s/;
+export const UBER_OPTION = /^\s*\d{1,4}[xX×]\s/;
 const NOTE = /^(sin|con|extra|poco|mucho|bien|t[eé]rmino|nota|notas|por favor|aparte)\b/i;
 const END_OF_ITEMS = /^(pago\s+(?:de|en|con)\b|hora\s+de|m[eé]todo\s+de\s+pago|forma\s+de\s+pago)/i;
 
 /** Renglón de la sub-línea → renglón del producto al que pertenece */
-export function ticketLineParents(rawText: string): Map<number, number> {
+export function ticketLineParents(rawText: string, platform?: string | null): Map<number, number> {
   const parents = new Map<number, number>();
+  const uber = String(platform || "").toLowerCase().includes("uber");
   let current: number | null = null;
   let question: string | null = null;
   let inCharges = false;
@@ -49,7 +52,11 @@ export function ticketLineParents(rawText: string): Map<number, number> {
         // Igual que el ticket de cocina: $0 también es opción ("1x Mango habanero MX$0.00",
         // segundo aderezo de la misma pregunta), no un producto nuevo
         const price = trailingPrice(quantified[2]) || 0;
-        if (current !== null && (question !== null || !price)) {
+        // Uber: "2 x Hamburguesa" (con espacios) es producto y "1x Tocino" (pegado) es opción
+        const fixed = fixOcrQuantity(line);
+        const uberProduct = uber && Boolean(price) && UBER_PRODUCT.test(fixed);
+        const uberOption = uber && UBER_OPTION.test(fixed);
+        if (current !== null && !uberProduct && (uberOption || question !== null || !price)) {
           parents.set(index, current);
           question = null;
           return;
@@ -60,6 +67,8 @@ export function ticketLineParents(rawText: string): Map<number, number> {
       }
       if (current === null) return;
       if (!/[a-záéíóúñ]/i.test(line) || TRAILING_MONEY.test(line) || NOTE.test(line)) return;
+      // Basura del OCR de los íconos ("UT M", "Y PA") y la etiqueta "Nota del cliente:" no son encabezados
+      if (!/[a-záéíóúñ]{3,}/i.test(line) || /\bnota\s+del\s+cliente\s*:?\s*\S?\s*$/i.test(line)) return;
       question = line;
     });
 
