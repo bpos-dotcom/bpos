@@ -2,6 +2,8 @@ import type { KitchenStation } from "@/data/products";
 import type { LineRouting } from "@/lib/bridge/station-routing";
 import { getBusinessSettings } from "@/lib/business-settings";
 import { fixOcrQuantity } from "@/lib/bridge/ocr-quantity";
+// Uber escribe el producto "2 x Hamburguesa" (con espacios) y la opción "1x Tocino" (pegado)
+import { UBER_OPTION, UBER_PRODUCT } from "@/lib/bridge/ticket-lines";
 
 /**
  * Pedido de delivery ya leído, listo para los tickets propios de Burger
@@ -74,6 +76,24 @@ function cleanOrderNote(text: string) {
     .replace(/^[.,;\s]+|[,;\s]+$/g, "")
     .trim();
 }
+// Etiqueta de la nota de un producto en Uber ("i © Nota del cliente:"): la nota viene en el renglón siguiente
+// (el OCR a veces agrega una letra o comilla suelta al final: "Nota del cliente: I")
+const ITEM_NOTE_LABEL = /\bnota\s+del\s+cliente\s*:?\s*\S?\s*$/i;
+
+/** "1 “Sin chile y sin cebolla ” !" → "Sin chile y sin cebolla" (comillas y adornos que lee el OCR) */
+function cleanItemNote(text: string) {
+  const quoted = text.match(/[“"«]\s*(.+?)\s*[”"»]/);
+  return (quoted ? quoted[1] : text)
+    .replace(/\s+/g, " ")
+    .replace(/^[\s"“”'«»]+|[\s"“”'«»!¡]+$/g, "")
+    .trim();
+}
+
+function pushNote(item: TicketItem, text: string) {
+  const clean = cleanItemNote(text);
+  if (clean) item.notes.push(clean);
+}
+
 const END_OF_ITEMS = /^(pago\s+(?:de|en|con)\b|hora\s+de|m[eé]todo\s+de\s+pago|forma\s+de\s+pago|importe\s+pagado|fecha\s+de\s+la\s+transacci[oó]n|previsto\s+a\s+las|gracias\s+por)/i;
 
 function splitPrice(text: string): { text: string; price: number | null } {
@@ -116,11 +136,16 @@ export function buildDeliveryTicket(
   let inCharges = false;
   const noteLines: string[] = []; // el OCR parte la nota en renglones: se juntan al final
   let inOrderNotes = false; // renglones después de "Notas del pedido"
+  const uber = platformLabel(order.platform) === "Uber Eats";
 
   const lines = String(order.rawText || "").replace(/\r/g, "").split("\n");
   lines.forEach((raw, index) => {
     const line = raw.trim();
     if (!line) return;
+
+    // Uber: "Nota del cliente:" debajo de un producto es la nota de ese producto
+    // (viene en el renglón siguiente), no del pedido completo
+    if (uber && current && !inCharges && ITEM_NOTE_LABEL.test(line)) return;
 
     // Notas del pedido completo: van en todas las comandas, no en un producto
     const notesHeader = inCharges ? null : line.match(ORDER_NOTES) || (items.length ? null : line.match(HEADER_NOTES));
@@ -159,7 +184,13 @@ export function buildDeliveryTicket(
       // ("Elige el aderezo:" → "1x BBQ"), o cuesta $0 aunque no tenga encabezado
       // ("1x Bluecheese No, Gracias MX$0.00"). Una línea con precio y sin
       // encabezado es un producto nuevo.
-      if (current && (question !== null || !price)) {
+      // En Uber el espacio lo dice: "2 x Hamburguesa $284" (con precio) es otro producto,
+      // aunque arriba haya basura del OCR que parezca encabezado ("Y PA"), y
+      // "1x Tocino $25" siempre es opción del producto de arriba
+      const fixed = fixOcrQuantity(line);
+      const uberProduct = uber && Boolean(price) && UBER_PRODUCT.test(fixed);
+      const uberOption = uber && UBER_OPTION.test(fixed);
+      if (current && !uberProduct && (uberOption || question !== null || !price)) {
         current.choices.push({ qty: Number(quantified[1]), name: text, price, question: question || lastQuestion || undefined });
         // La opción va con su producto: solo suma estación si es otro producto
         // (el refresco del combo a Barra); un aderezo o insumo no manda comanda aparte
@@ -169,7 +200,7 @@ export function buildDeliveryTicket(
         question = null;
         return;
       }
-      if (current && question) current.notes.push(question); // texto suelto antes de un producto nuevo: nota
+      if (current && question) pushNote(current, question); // texto suelto antes de un producto nuevo: nota
       current = {
         index,
         qty: Number(quantified[1]),
@@ -190,17 +221,20 @@ export function buildDeliveryTicket(
 
     if (!current) return; // encabezado: plataforma, dirección, notas generales
     if (!/[a-záéíóúñ]/i.test(line) || TRAILING_MONEY.test(line)) return;
+    if (ITEM_NOTE_LABEL.test(line)) return;
+    // Basura del OCR de los íconos ("UT M", "Y PA"): ninguna palabra de 3 letras
+    if (!/[a-záéíóúñ]{3,}/i.test(line)) return;
     const text = line.replace(/\s+/g, " ");
     // Indicación de cocina ("Sin cebolla", "Extra queso"): siempre es nota
-    if (NOTE.test(text)) {
-      current.notes.push(text);
+    if (NOTE.test(cleanItemNote(text))) {
+      pushNote(current, text);
       return;
     }
     // Texto suelto: encabezado de grupo si le sigue una opción; si no, nota
-    if (question) current.notes.push(question);
+    if (question) pushNote(current, question);
     question = text;
   });
-  if (current && question) (current as TicketItem).notes.push(question);
+  if (current && question) pushNote(current as TicketItem, question);
 
   // Renglón que el Bridge no conoce y nadie ignoró: a la estación de respaldo
   // (Configuración → Punto de venta), para que se prepare

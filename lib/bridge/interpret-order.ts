@@ -346,7 +346,7 @@ export function interpretOrder(input: {
 }): OrderInterpretation {
   const platform = normalize(input.platform);
   const lines = extractQuantifiedSourceLines(input.rawText || "");
-  const parents = ticketLineParents(input.rawText || "");
+  const parents = ticketLineParents(input.rawText || "", input.platform);
 
   const products: InterpretedProduct[] = [];
   const ingredients: InterpretedIngredient[] = [];

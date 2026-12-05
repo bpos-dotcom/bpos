@@ -515,7 +515,7 @@ function BridgeScreen() {
     const wanted = normalize(externalName);
     return orders.some((order) => {
       const raw = String(order.rawText || "");
-      const parents = new Set(ticketLineParents(raw).values());
+      const parents = new Set(ticketLineParents(raw, order.platform).values());
       return raw
         .replace(/\r/g, "")
         .split("\n")
