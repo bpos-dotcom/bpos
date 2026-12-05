@@ -17,6 +17,7 @@ import { createUser } from "../nube/auth";
 import { handleNubeRequest, type NubeDeps } from "../nube/router";
 import { handleStorage, type BucketLike } from "../nube/storage";
 import { RealtimeHub, type HubSocket, type SocketState } from "../nube/realtime";
+import { memoryBucket } from "./capel-memory-bucket";
 
 const PORT = 4600;
 
@@ -69,6 +70,8 @@ async function main() {
     onSyncHead: (b, seq) => hub.notifySyncHead(b, seq),
     broadcast: async (m) => hub.broadcast(m),
     storage: (request, path, a) => handleStorage(request, path, a, { db, bucket }),
+    // Capel: videos en memoria (se pierden al cerrar)
+    capel: { bucket: memoryBucket().bucket, secret: auth.jwtSecret },
   };
 
   if (isNew) {
@@ -91,6 +94,8 @@ async function main() {
     const body = chunks.length ? Buffer.concat(chunks) : undefined;
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
+    // Como Cloudflare: la IP de quien llama (Capel la usa para el candado de red)
+    if (!headers.has("cf-connecting-ip") && req.socket.remoteAddress) headers.set("cf-connecting-ip", req.socket.remoteAddress);
     const request = new Request(`http://localhost:${PORT}${req.url}`, { method: req.method, headers, body: req.method === "GET" || req.method === "HEAD" ? undefined : body });
     const response = await handleNubeRequest(request, deps);
     res.writeHead(response.status, Object.fromEntries(response.headers));

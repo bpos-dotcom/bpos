@@ -653,3 +653,64 @@ CREATE TABLE IF NOT EXISTS nube_branch_primary (
   set_by TEXT,
   PRIMARY KEY (business_id, branch_id)
 );
+
+-- Capel (capacitación en línea): estaciones, videos y avance de cada empleado (nube/capel.ts)
+CREATE TABLE IF NOT EXISTS capel_settings (
+  business_id TEXT NOT NULL PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL DEFAULT '',
+  subtitle TEXT NOT NULL DEFAULT '',
+  theme TEXT NOT NULL DEFAULT '{}',
+  require_pin INTEGER NOT NULL DEFAULT 1,
+  extra_ips TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS capel_stations (
+  id TEXT NOT NULL PRIMARY KEY,
+  business_id TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE (business_id, slug)
+);
+
+CREATE TABLE IF NOT EXISTS capel_videos (
+  id TEXT NOT NULL PRIMARY KEY,
+  business_id TEXT NOT NULL,
+  station_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  r2_key TEXT,
+  pending_key TEXT,
+  upload_id TEXT,
+  content_type TEXT,
+  size INTEGER,
+  duration REAL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS capel_videos_station ON capel_videos (business_id, station_id);
+
+CREATE TABLE IF NOT EXISTS capel_progress (
+  business_id TEXT NOT NULL,
+  viewer_id TEXT NOT NULL,
+  video_id TEXT NOT NULL,
+  viewer_name TEXT NOT NULL DEFAULT '',
+  watched REAL NOT NULL DEFAULT 0,
+  last_pos REAL NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (business_id, viewer_id, video_id)
+);
+
+CREATE TABLE IF NOT EXISTS capel_pin_fails (
+  business_id TEXT NOT NULL,
+  viewer_id TEXT NOT NULL,
+  fails INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT,
+  PRIMARY KEY (business_id, viewer_id)
+);

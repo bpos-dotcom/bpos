@@ -10,6 +10,7 @@
 import { d1Db, type D1Like } from "./db";
 import { handleNubeRequest, type NubeDeps } from "./router";
 import { handleStorage, type BucketLike } from "./storage";
+import type { CapelBucket } from "./capel";
 import { RealtimeHub, type HubSocket, type SocketState } from "./realtime";
 
 export const NUBE_BASE = "/sb";
@@ -61,6 +62,8 @@ function deps(env: NubeEnv, ctx: CtxLike | null): NubeDeps {
       if (stub && messages.length) later(stub.fetch("https://realtime/broadcast", { method: "POST", body: JSON.stringify({ messages }) }));
     },
     blobs: env.NUBE_FILES,
+    // El R2 de Cloudflare también sabe subir por pedazos y leer por rangos (lo que usa Capel)
+    capel: env.NUBE_FILES ? { bucket: env.NUBE_FILES as unknown as CapelBucket, secret: env.NUBE_JWT_SECRET! } : undefined,
     storage: env.NUBE_FILES ? (request, path, auth) => handleStorage(request, path, auth, { db, bucket: env.NUBE_FILES! }) : undefined,
     ...(env.MUDANZA_KEY && env.SOURCE_SUPABASE_URL && env.SOURCE_SUPABASE_SERVICE_KEY
       ? { migrate: { key: env.MUDANZA_KEY, source: { url: env.SOURCE_SUPABASE_URL, key: env.SOURCE_SUPABASE_SERVICE_KEY }, bucket: env.NUBE_FILES } }
