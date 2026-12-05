@@ -44,6 +44,7 @@ Gracias por hacer tu pedido de Burger Planet (Gomez Palacio)`;
 
 const t = buildDeliveryTicket({ platform: "uber", orderId: "4F598", rawText: RAW }, new Map());
 const names = t.items.map((i) => i.name);
+check("sin el € del fueguito", t.items[0]?.name === "La Mexicana mx", t.items[0]?.name);
 check("3 productos", t.items.length === 3, names);
 check("Kansas City es producto, 2 piezas, $284", t.items[1]?.name === "Hamburguesa Kansas City" && t.items[1]?.qty === 2 && t.items[1]?.price === 284, t.items[1]);
 check("La Mexicana sin opciones falsas", t.items[0]?.choices.length === 0, t.items[0]?.choices);

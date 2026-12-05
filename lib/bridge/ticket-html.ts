@@ -69,6 +69,7 @@ function style(settings: BusinessSettings, paper: PaperWidth) {
   .main { font-size: ${b * 1.3}px; font-weight: 900; }
   .main.priced { font-size: ${b * 1.1}px; }
   .sub { padding-left: ${b * 0.9}px; font-size: ${b}px; }
+  .item-note { margin: 3px 0 3px ${b * 0.9}px; padding: 2px 5px; border: 2px solid #000; font-size: ${b * 1.05}px; font-weight: 900; overflow-wrap: anywhere; }
   .total { font-size: ${b * 1.45}px; font-weight: 900; }
   .notice { font-size: ${b * 0.95}px; text-align: center; margin-top: 6px; }
   .qr { display: block; margin: 8px auto 2px; width: ${b * 8}px; height: ${b * 8}px; }
@@ -133,6 +134,11 @@ function orderNotesBlock(ticket: DeliveryTicket) {
   return `<div class="notes"><div class="notes-title">NOTAS DEL PEDIDO</div>${ticket.orderNotes.map((n) => `<div class="notes-text">${esc(n)}</div>`).join("")}</div>`;
 }
 
+/** Nota de ese artículo ("Sin chile y sin cebolla"): en un recuadro debajo de su nombre; las del pedido completo van arriba */
+function itemNotesBox(notes: string[]) {
+  return notes.length ? `<div class="item-note">${notes.map(esc).join("<br>")}</div>` : "";
+}
+
 function itemBlock(item: TicketItem, settings: BusinessSettings, withPrices: boolean, station?: KitchenStation) {
   // Combo: en la comanda solo las partes de esa estación; en el del cliente, todas
   const parts = (item.parts || [])
@@ -150,10 +156,10 @@ function itemBlock(item: TicketItem, settings: BusinessSettings, withPrices: boo
     )
     .join("");
   // Notas y comentarios ("sin cebolla") siempre salen, aunque las opciones estén ocultas
-  const notes = item.notes.map((n) => `<div class="sub">* ${esc(n)}</div>`).join("");
+  const notes = itemNotesBox(item.notes);
   const warn = !withPrices && item.pending ? `<div class="sub">!! SIN EQUIVALENCIA: revisar en el Bridge</div>` : "";
   return `<div class="item">
-    <div class="row main${withPrices ? " priced" : ""}"><span class="name">${item.qty}x&nbsp;${esc(item.name)}</span>${withPrices ? `<span class="price">${money(item.price)}</span>` : ""}</div>${parts}${details}${notes}${warn}</div>`;
+    <div class="row main${withPrices ? " priced" : ""}"><span class="name">${item.qty}x&nbsp;${esc(item.name)}</span>${withPrices ? `<span class="price">${money(item.price)}</span>` : ""}</div>${notes}${parts}${details}${warn}</div>`;
 }
 
 /**
@@ -164,9 +170,9 @@ function extraBlock(item: TicketItem, station: KitchenStation, text: string, del
   // En delivery las opciones vienen como texto de la plataforma: se muestran todas
   const choices = item.choices.filter((c) => !c.price && (c.alsoAt ? c.alsoAt.includes(station) : delivery));
   return `<div class="item">
-    <div class="row main"><span class="name">${item.qty}x&nbsp;${esc(text)}</span></div>${choices
+    <div class="row main"><span class="name">${item.qty}x&nbsp;${esc(text)}</span></div>${itemNotesBox(item.notes)}${choices
       .map((c) => `<div class="sub">${c.question ? `${esc(c.question)} ` : ""}» ${c.qty > 1 ? `${c.qty}x ` : ""}${esc(c.name)}</div>`)
-      .join("")}${item.notes.map((n) => `<div class="sub">* ${esc(n)}</div>`).join("")}<div class="sub">(para ${esc(item.name)})</div></div>`;
+      .join("")}<div class="sub">(para ${esc(item.name)})</div></div>`;
 }
 
 /** ¿Esta estación ve el producto completo, o solo su parte de multidestino? */

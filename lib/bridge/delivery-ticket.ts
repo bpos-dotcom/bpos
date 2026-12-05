@@ -204,7 +204,7 @@ export function buildDeliveryTicket(
       current = {
         index,
         qty: Number(quantified[1]),
-        name: text,
+        name: text.replace(/[\s€©|]+$/, ""), // el fueguito de Uber lo lee el OCR como "€"
         price,
         choices: [],
         notes: [],

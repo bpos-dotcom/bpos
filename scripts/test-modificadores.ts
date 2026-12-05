@@ -117,7 +117,9 @@ check("comanda Freidora del combo: boneless con sus salsas, sin refresco", freid
 
 // Comentarios: salen en la comanda y en el ticket aunque las opciones estén ocultas
 const conNota = saleTicket({ id: 4, createdAt: new Date().toISOString(), items: [{ name: "Boneless Individuales", price: 129, quantity: 1, station: "Freidora", comment: "Sin picante, para llevar" }], total: 129 });
-check("comentario en la comanda", stationTicketHtml(conNota, "Freidora", settings, 58).includes("* Sin picante, para llevar"));
+const comandaNota = stationTicketHtml(conNota, "Freidora", settings, 58);
+check("comentario en la comanda, en su recuadro", comandaNota.includes('<div class="item-note">Sin picante, para llevar</div>'));
+check("el recuadro va debajo del nombre", comandaNota.indexOf("Boneless Individuales") < comandaNota.indexOf('class="item-note"'));
 check("comentario aunque se oculten las opciones", stationTicketHtml(conNota, "Freidora", { ...settings, ticketShowChoices: false }, 58).includes("Sin picante"));
 const comboNota = saleTicket({ id: 5, createdAt: new Date().toISOString(), items: [{ name: "Combo Boneless", price: 169, quantity: 1, station: "Cocina", parts, comment: "Refresco sin hielo" }], total: 169 });
 check("comentario del combo llega a Barra", stationTicketHtml(comboNota, "Barra", settings, 58).includes("Refresco sin hielo"));
