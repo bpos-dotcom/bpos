@@ -9,6 +9,7 @@ import { authFromRequest, handleAuth, type AuthEnv } from "./auth";
 import { errorReply, handleRest, type NubeCtx, type Reply } from "./rest";
 import { RestError } from "./postgrest";
 import { handleRpc } from "./rpc";
+import { handleCapel, type CapelBucket } from "./capel";
 import type { Geo } from "./rpc-types";
 import { copyBackPage, copyFilesFolder, copyTablePage, copyUsersPage, counts, fixSequences, rewriteFileUrls, type Source } from "./migrate";
 import type { BucketLike } from "./storage";
@@ -27,12 +28,14 @@ export type NubeDeps = {
   migrate?: { key: string; source: Source; bucket?: BucketLike };
   /** R2 para columnas grandes (respaldos diarios) */
   blobs?: BucketLike;
+  /** Capel (capacitación en línea): videos en R2 y la llave para firmar sus pases */
+  capel?: { bucket: CapelBucket; secret: string; now?: () => number };
 };
 
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, HEAD, OPTIONS",
-  "access-control-allow-headers": "authorization, apikey, content-type, prefer, accept, accept-profile, content-profile, range, x-client-info, x-supabase-api-version, x-region",
+  "access-control-allow-headers": "authorization, apikey, content-type, prefer, accept, accept-profile, content-profile, range, x-client-info, x-supabase-api-version, x-region, x-capel-pase",
   "access-control-expose-headers": "content-range, x-supabase-api-version",
   "access-control-max-age": "86400",
 };
@@ -103,6 +106,13 @@ export async function handleNubeRequest(request: Request, deps: NubeDeps): Promi
       const body = (await readBody(request)) as { messages?: { topic: string; event: string; payload: unknown }[] } | null;
       await deps.broadcast?.(Array.isArray(body?.messages) ? body!.messages.slice(0, 100) : []);
       return new Response(null, { status: 202, headers: CORS });
+    }
+
+    if (path.startsWith("/capel/") && deps.capel) {
+      const res = await handleCapel(request, path.slice("/capel".length), auth, { db: deps.db, ...deps.capel, geo: geoOf(request) });
+      const headers = new Headers(res.headers);
+      for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+      return new Response(res.body, { status: res.status, headers });
     }
 
     if (path.startsWith("/storage/v1/") && deps.storage) {
