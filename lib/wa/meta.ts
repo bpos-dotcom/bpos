@@ -98,6 +98,35 @@ export async function subscribeApp(token: string, wabaId: string, fetcher?: Fetc
   await graph(token, `${wabaId}/subscribed_apps`, { method: "POST", body: {} }, fetcher);
 }
 
+// ------------------------------------------------------------ "Conectar con Facebook" (coexistencia)
+
+/**
+ * El código que regresa la ventanita de Facebook (dura 5 minutos) se cambia
+ * por el token del negocio. Se hace solo en el servidor: lleva la clave
+ * secreta de la app.
+ */
+export async function exchangeCode(appId: string, appSecret: string, code: string, fetcher: Fetcher = fetch) {
+  const q = new URLSearchParams({ client_id: appId, client_secret: appSecret, code });
+  const res = await fetcher(`${GRAPH}/oauth/access_token?${q}`);
+  const json = (await res.json().catch(() => ({}))) as { access_token?: string } & GraphError;
+  if (!res.ok || json.error || !json.access_token) {
+    const e = json.error || {};
+    throw new MetaError(`Meta no aceptó la conexión: ${String(e.error_user_msg || e.message || "vuelve a intentarlo").replace(/\.+$/, "")}. Revisa el identificador de la app y la clave secreta.`, 400, Number(e.code) || 0);
+  }
+  return json.access_token;
+}
+
+/** El número de la cuenta de WhatsApp Business (si la ventanita no lo mandó) */
+export async function firstPhoneNumber(token: string, wabaId: string, fetcher?: Fetcher) {
+  const r = await graph<{ data?: { id: string; display_phone_number?: string }[] }>(token, `${wabaId}/phone_numbers?fields=id,display_phone_number`, {}, fetcher);
+  return r.data?.[0]?.id || "";
+}
+
+/** Coexistencia: pide a Meta los contactos y la plática de la app (una sola vez, dentro de 24 horas) */
+export async function syncBusinessApp(token: string, phoneNumberId: string, kind: "smb_app_state_sync" | "history", fetcher?: Fetcher) {
+  await graph(token, `${phoneNumberId}/smb_app_data`, { method: "POST", body: { messaging_product: "whatsapp", sync_type: kind } }, fetcher);
+}
+
 /** Da de alta las plantillas que falten; regresa el estado de cada una */
 export async function ensureTemplates(token: string, wabaId: string, fetcher?: Fetcher) {
   const existing = await listTemplates(token, wabaId, fetcher);

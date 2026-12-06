@@ -7,7 +7,7 @@
  *  - Bot: prenderlo e instrucciones del restaurante.
  *  - Conexión: los datos de Meta, la dirección del webhook y las plantillas.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ask, notify } from "@/components/layout/Dialogs";
 import { saveWaCache, whatsappApi, WA_REFRESH_EVENT } from "@/lib/wa/client";
@@ -636,8 +636,11 @@ function ConnectTab({ account, webhookUrl, onChange }: { account: Account; webho
         </p>
       </div>
 
+      <FacebookConnect account={account} busy={busy} onConnect={(body) => run({ action: "coexistencia", ...body }, "¡Listo! Tu número quedó conectado y tu app de WhatsApp Business sigue funcionando.")} />
+
       <div className={`${card} space-y-3`}>
-        <p className="text-lg font-black">Datos de Meta</p>
+        <p className="text-lg font-black">Datos de Meta (a mano)</p>
+        <p className="text-xs text-zinc-500">Solo si conectaste el número en Meta con código por SMS (sin la app de WhatsApp Business). Si usas la app en tu celular, usa «Conectar con Facebook» de arriba.</p>
         <label className="block text-sm text-zinc-400">
           Identificador del número de teléfono
           <input value={phoneNumberId} onChange={(e) => setPhoneNumberId(e.target.value.replace(/\D/g, ""))} className={input} inputMode="numeric" placeholder="Ej. 123456789012345" />
@@ -700,6 +703,154 @@ function ConnectTab({ account, webhookUrl, onChange }: { account: Account; webho
           Desconectar número
         </button>
       )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ Conectar con Facebook (coexistencia)
+
+type FbLoginResponse = { authResponse?: { code?: string } | null };
+type FbSdk = { init: (o: Record<string, unknown>) => void; login: (cb: (r: FbLoginResponse) => void, o: Record<string, unknown>) => void };
+const FB_KEY = "bpos_wa_fb";
+
+/** Carga el SDK de Facebook una sola vez */
+function loadFacebook(appId: string): Promise<FbSdk> {
+  const w = window as unknown as { FB?: FbSdk; fbAsyncInit?: () => void; __bposFbApp?: string };
+  if (w.FB && w.__bposFbApp === appId) return Promise.resolve(w.FB);
+  return new Promise((resolve, reject) => {
+    const init = () => {
+      w.FB!.init({ appId, autoLogAppEvents: true, xfbml: false, version: "v23.0" });
+      w.__bposFbApp = appId;
+      resolve(w.FB!);
+    };
+    if (w.FB) return init();
+    w.fbAsyncInit = init;
+    const s = document.createElement("script");
+    s.src = "https://connect.facebook.net/es_LA/sdk.js";
+    s.async = true;
+    s.defer = true;
+    s.crossOrigin = "anonymous";
+    s.onerror = () => reject(new Error("No se pudo cargar Facebook. Revisa tu internet o el bloqueador de anuncios."));
+    document.body.appendChild(s);
+  });
+}
+
+/**
+ * La ventanita oficial de Meta: entras con el Facebook del negocio, eliges tu
+ * número de WhatsApp Business y escaneas un QR con la app del celular. No
+ * pide código por SMS y la app sigue funcionando (coexistencia).
+ */
+function FacebookConnect({ account, busy, onConnect }: { account: Account; busy: boolean; onConnect: (body: Record<string, unknown>) => Promise<void> }) {
+  const saved = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(FB_KEY) || "{}") as { appId?: string; configId?: string };
+    } catch {
+      return {};
+    }
+  })();
+  const [appId, setAppId] = useState(saved.appId || "");
+  const [configId, setConfigId] = useState(saved.configId || "");
+  const [appSecret, setAppSecret] = useState("");
+  const [sdk, setSdk] = useState<FbSdk | null>(null);
+  const [status, setStatus] = useState("");
+  const resultRef = useRef<{ wabaId: string; phoneNumberId: string } | null>(null);
+
+  // El SDK se carga antes del clic: así la ventanita no la bloquea el navegador
+  useEffect(() => {
+    if (!/^\d{6,}$/.test(appId)) return;
+    let alive = true;
+    loadFacebook(appId)
+      .then((fb) => alive && setSdk(fb))
+      .catch((e: Error) => alive && setStatus(e.message));
+    return () => {
+      alive = false;
+    };
+  }, [appId]);
+
+  // Lo que avisa la ventanita al terminar: la cuenta y el número
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (!/(^|\.)facebook\.com$/.test(new URL(event.origin).hostname)) return;
+      let data: { type?: string; event?: string; data?: { waba_id?: string; phone_number_id?: string; current_step?: string; error_message?: string } };
+      try {
+        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      if (data?.type !== "WA_EMBEDDED_SIGNUP") return;
+      if (String(data.event).startsWith("FINISH")) resultRef.current = { wabaId: data.data?.waba_id || "", phoneNumberId: data.data?.phone_number_id || "" };
+      else if (data.event === "CANCEL") setStatus("Cerraste la ventanita antes de terminar. Vuelve a intentarlo.");
+      else if (data.event === "ERROR") setStatus(`Meta: ${data.data?.error_message || "no se pudo conectar"}`);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  const start = () => {
+    if (!sdk) return;
+    localStorage.setItem(FB_KEY, JSON.stringify({ appId, configId }));
+    setStatus("Sigue los pasos en la ventanita de Facebook…");
+    resultRef.current = null;
+    sdk.login(
+      (r) => {
+        const code = r.authResponse?.code;
+        if (!code) return setStatus("No se terminó la conexión con Facebook.");
+        setStatus("Conectando con B-POS…");
+        // La cuenta llega por otro aviso: se espera un momento por ella
+        let tries = 0;
+        const wait = () => {
+          const got = resultRef.current;
+          if (got?.wabaId || tries++ > 20) {
+            void onConnect({ appId, code, wabaId: got?.wabaId || "", phoneNumberId: got?.phoneNumberId || "", appSecret }).then(() => setStatus(""));
+            setAppSecret("");
+            return;
+          }
+          setTimeout(wait, 250);
+        };
+        wait();
+      },
+      {
+        config_id: configId,
+        response_type: "code",
+        override_default_response_type: true,
+        extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
+      }
+    );
+  };
+
+  const ready = /^\d{6,}$/.test(appId) && /^\d{6,}$/.test(configId) && (account.hasSecret || appSecret.length >= 16);
+  return (
+    <div className={`${card} space-y-3 border-[#25d366]/40`}>
+      <p className="text-lg font-black text-[#25d366]">Conectar con Facebook (usas la app de WhatsApp Business)</p>
+      <p className="text-sm text-zinc-300">
+        Tu número sigue funcionando en la app del celular. No pide código por SMS: escaneas un QR con la app de WhatsApp Business.
+      </p>
+      <details className="rounded-2xl border border-zinc-800 bg-black p-3 text-sm text-zinc-400">
+        <summary className="cursor-pointer font-bold text-zinc-200">Antes de usarlo (una vez, en developers.facebook.com)</summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <li>En tu app: agrega el producto <b>Inicio de sesión con Facebook para empresas</b>.</li>
+          <li>En su Configuración: deja en «Sí» el inicio con el SDK de JavaScript y agrega <b>www.bpos.com.mx</b> en dominios permitidos y <b>https://www.bpos.com.mx/</b> en URI de redireccionamiento.</li>
+          <li>En Configuraciones → «Crear a partir de plantilla» → <b>WhatsApp Embedded Signup</b>. Copia el <b>identificador de la configuración</b>.</li>
+          <li>El <b>identificador de la app</b> y la <b>clave secreta</b> están en Configuración de la app → Básica.</li>
+          <li>En tu app de WhatsApp Business del celular: actualízala a la última versión.</li>
+        </ol>
+      </details>
+      <label className="block text-sm text-zinc-400">
+        Identificador de la app
+        <input value={appId} onChange={(e) => setAppId(e.target.value.replace(/\D/g, ""))} className={input} inputMode="numeric" placeholder="Ej. 1163650756022897" />
+      </label>
+      <label className="block text-sm text-zinc-400">
+        Identificador de la configuración (Embedded Signup)
+        <input value={configId} onChange={(e) => setConfigId(e.target.value.replace(/\D/g, ""))} className={input} inputMode="numeric" />
+      </label>
+      <label className="block text-sm text-zinc-400">
+        Clave secreta de la app {account.hasSecret && <span className="text-zinc-600">(guardada; déjala vacía para no cambiarla)</span>}
+        <input value={appSecret} onChange={(e) => setAppSecret(e.target.value.trim())} className={input} type="password" autoComplete="off" />
+      </label>
+      <button disabled={busy || !ready || !sdk} onClick={start} className="w-full rounded-2xl bg-[#1877f2] py-3 font-black text-white disabled:opacity-40">
+        {busy ? "Conectando…" : !sdk && /^\d{6,}$/.test(appId) ? "Cargando Facebook…" : "Conectar con Facebook"}
+      </button>
+      {status && <p className="text-sm font-bold text-yellow-200">{status}</p>}
     </div>
   );
 }
