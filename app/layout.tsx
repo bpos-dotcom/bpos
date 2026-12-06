@@ -8,6 +8,7 @@ import { TouchKeyboard } from "@/components/TouchKeyboard";
 import { Dialogs } from "@/components/layout/Dialogs";
 import { OfflineSupport } from "@/components/layout/OfflineSupport";
 import { NubeBadge } from "@/components/layout/NubeBadge";
+import { WaWatcher } from "@/components/wa/WaWatcher";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
 const geistSans = Geist({
@@ -54,6 +55,7 @@ export default function RootLayout({
         <Dialogs />
         <OfflineSupport />
         <NubeBadge />
+        <WaWatcher />
       </body>
     </html>
   );

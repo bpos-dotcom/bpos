@@ -43,6 +43,8 @@ import { qtyText } from "@/lib/bulk-online";
 
 import { ReservationsPanel } from "@/components/menu/ReservationsPanel";
 import { openWhatsapp, whatsappLink, whatsappTarget } from "@/lib/whatsapp";
+import { sendToCustomer, waMethodFor } from "@/lib/wa/client";
+import { getBusinessSettings } from "@/lib/business-settings";
 
 const money = (n: number) => `$${Number(n || 0).toFixed(2)}`;
 const ago = (iso: string) => {
@@ -352,6 +354,18 @@ function OrderCard({ order, onChanged }: { order: OnlineOrder; onChanged: () => 
    * terminar; si algo falla, se cierra.
    */
   async function step(notice: CustomerNotice, action: () => Promise<unknown>, opts: { eta?: number; reason?: string } = {}, orderForNotice: OnlineOrder = order) {
+    // Listo / en camino / entregado con el bot (B-POS → WhatsApp): sin abrir ventana
+    const kind = notice === "entregado" ? "entregado" : notice === "listo" ? (orderForNotice.data.type === "Domicilio" ? "camino" : "listo") : null;
+    if (menu.whatsappNotify && kind && orderForNotice.data.customer.phone && waMethodFor(kind) === "bot") {
+      if (await run(action))
+        void sendToCustomer({
+          kind,
+          phone: orderForNotice.data.customer.phone,
+          text: customerNoticeText(orderForNotice, notice, opts),
+          vars: { name: orderForNotice.data.customer.name, folio: orderForNotice.folio, business: getBusinessSettings().businessName },
+        });
+      return;
+    }
     const link = menu.whatsappNotify ? customerWhatsappLink(orderForNotice, notice, opts) : "";
     // Navegador: la pestaña se abre en el clic y recibe la liga al terminar; la app se abre al terminar
     const app = Boolean(link) && !whatsappTarget(link);

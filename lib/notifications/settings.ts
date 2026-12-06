@@ -12,7 +12,7 @@ import { SYNTH_SOUNDS, isSynthSound, playSynth } from "./synth";
 /** Audios subidos por el administrador de B-POS (nube de B-POS) */
 const MEDIA_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/bpos-media/`;
 
-export type AlertKind = "online-order" | "delivery-equivalences" | "inventory-warning" | "critical-error" | "shift-message" | "productivity-task" | "blind-inventory";
+export type AlertKind = "online-order" | "delivery-equivalences" | "inventory-warning" | "critical-error" | "shift-message" | "productivity-task" | "blind-inventory" | "whatsapp-message" | "whatsapp-attention";
 
 export type AlertPref = {
   /** Dirección del audio (de B-POS o subido por el negocio) */
@@ -41,6 +41,8 @@ export const ALERT_LABELS: Record<AlertKind, { title: string; hint: string; fixe
   "critical-error": { title: "🚨 Error crítico", hint: "Algo falló (por ejemplo, un pedido no llegó a Cocina)." },
   "shift-message": { title: "💬 Mensaje del turno", hint: "Un mensaje que mandó el dueño desde su app. Después del sonido, la voz lee el mensaje.", fixedRepeat: true },
   "productivity-task": { title: "⏰ Recordatorio o lista de tareas", hint: "Un recordatorio de Productividad. Después del sonido, la voz lo lee.", fixedRepeat: true },
+  "whatsapp-message": { title: "💬 Mensaje de WhatsApp", hint: "Llega un mensaje nuevo a tu WhatsApp conectado. «WhatsApp» parpadea en el menú hasta que alguien abre el chat. Si el bot ya contestó, suena una sola vez." },
+  "whatsapp-attention": { title: "🙋 WhatsApp: te necesitan", hint: "El bot le pasó la plática a una persona (queja, pregunta que no sabe o pedido por chat). Se abre el chat en tu WhatsApp y suena hasta que alguien lo atiende." },
   "blind-inventory": { title: "📦 Inventario ciego", hint: "Toca inventario ciego. Después del sonido, la voz dice el texto que puso el dueño.", fixedRepeat: true },
 };
 
@@ -64,6 +66,8 @@ export const DEFAULT_ALERTS: Record<AlertKind, AlertPref> = {
   "shift-message": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#0ea5e9", blink: true, repeat: false, every: 60 },
   "productivity-task": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#8b5cf6", blink: true, repeat: false, every: 60 },
   "blind-inventory": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#f97316", blink: true, repeat: false, every: 60 },
+  "whatsapp-message": { sound: "synth:mensaje", times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 120 },
+  "whatsapp-attention": { sound: "synth:asistencia", times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 30 },
 };
 
 const KINDS = Object.keys(DEFAULT_ALERTS) as AlertKind[];

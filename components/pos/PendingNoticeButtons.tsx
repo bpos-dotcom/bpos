@@ -14,7 +14,7 @@ import { findMembers } from "@/lib/loyalty-pos";
 import { formatOrderNumber } from "@/lib/order-sequence";
 import { NOTICE_LABEL, noticeText, pendingNotices, type PendingNotice } from "@/lib/pending-notices";
 import { PUSH_SERVER } from "@/lib/push/rules";
-import { openWhatsapp, whatsappLink } from "@/lib/whatsapp";
+import { sendToCustomer, type SendOutcome } from "@/lib/wa/client";
 
 type Order = SavedOrder & { notices?: Partial<Record<PendingNotice, string>>; localOrderNumber?: number };
 
@@ -51,8 +51,16 @@ export function PendingNoticeButtons({ order, onSent }: { order: Order; onSent: 
       club: loyalty.enabled && menu.slug ? { name: loyalty.name, url: `${PUSH_SERVER}/fidelidad/${menu.slug}`, welcome: welcomeLabel(loyalty) } : null,
       menuUrl: menu.enabled && menu.slug ? `${PUSH_SERVER}/m/${menu.slug}` : "",
     });
-    openWhatsapp(whatsappLink(whatsappNumber(phone), text));
-    onSent(notice, new Date().toISOString());
+    // Link o bot, como se eligió en B-POS → WhatsApp (con link se abre en este mismo clic)
+    const out = sendToCustomer({
+      kind: notice,
+      phone: whatsappNumber(phone),
+      text,
+      vars: { name: order.details.customerName, folio: formatOrderNumber(order), business: getBusinessSettings().businessName },
+    });
+    const done = (o: SendOutcome) => (o === "link" || o === "bot" || o === "blocked") && onSent(notice, new Date().toISOString());
+    if (out instanceof Promise) void out.then(done);
+    else done(out);
   };
 
   return (

@@ -26,6 +26,7 @@ import { flushDrawerSuspects } from "@/lib/cash-drawer";
 import { flushCloudAudit } from "@/lib/cloud/audit-outbox";
 import { EquivalencePrompt, type PendingEquivalence } from "@/components/bridge/EquivalencePrompt";
 import { useOnlineOrdersWatch } from "@/lib/online-orders-watch";
+import { useWaUnread } from "@/lib/wa/unread";
 import { OnlineOrderPopup } from "@/components/menu/OnlineOrderPopup";
 import { SoundUnlock } from "@/components/layout/SoundUnlock";
 import { usePendingReviews } from "@/lib/reviews";
@@ -70,6 +71,8 @@ export function Sidebar() {
   const [pinned, setPinned] = useState(false);
   // Pedidos del menú digital esperando que alguien los acepte
   const online = useOnlineOrdersWatch();
+  // Mensajes de WhatsApp sin leer: «WhatsApp» parpadea en verde con su número
+  const waUnread = useWaUnread();
   const onlineWaiting = online.count;
   const reviewsPending = usePendingReviews();
 
@@ -367,6 +370,7 @@ export function Sidebar() {
         {visibleGroups.map((group) => {
           const has = (href: string) => group.tabs.some((t) => t.href === href);
           const onlineHere = has("/pedidos-en-linea") && onlineWaiting > 0;
+          const waHere = has("/whatsapp") && (waUnread.messages > 0 || waUnread.attention.length > 0);
           const active = group.label === activeGroup;
           return (
             <Link
@@ -376,7 +380,7 @@ export function Sidebar() {
               onClick={() => setMobileOpen(false)}
               title={group.tabs.length > 1 ? `${group.label}: ${group.tabs.map((t) => t.label).join(" · ")}` : group.label}
               className={`relative block rounded-2xl border py-3 text-sm font-bold hover:border-orange-500 hover:text-orange-500 ${slim ? "text-center text-lg" : "px-4"} ${
-                onlineHere ? "animate-pulse border-emerald-400 bg-emerald-500/20 text-emerald-100" : active ? "border-orange-500/70 bg-orange-500/10 text-orange-300" : "border-zinc-800 bg-zinc-900 text-zinc-200"
+                onlineHere || waHere ? "animate-pulse border-emerald-400 bg-emerald-500/20 text-emerald-100" : active ? "border-orange-500/70 bg-orange-500/10 text-orange-300" : "border-zinc-800 bg-zinc-900 text-zinc-200"
               }`}
             >
               {slim ? group.icon : (
@@ -387,6 +391,9 @@ export function Sidebar() {
               )}
               {has("/opiniones") && reviewsPending > 0 && (
                 <span className={`flex min-w-6 items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-black text-white ${slim ? "absolute -right-1 -top-1" : "float-right"}`}>{reviewsPending}</span>
+              )}
+              {waHere && (
+                <span className={`flex min-w-6 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-xs font-black text-black ${slim ? "absolute -right-1 -top-1" : "float-right"}`}>{waUnread.messages || "!"}</span>
               )}
               {onlineHere && (
                 <span className={`flex min-w-6 items-center justify-center rounded-full bg-emerald-400 px-1.5 text-xs font-black text-black ${slim ? "absolute -right-1 -top-1" : "float-right"}`}>{onlineWaiting}</span>

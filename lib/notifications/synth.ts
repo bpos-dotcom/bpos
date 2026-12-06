@@ -61,6 +61,9 @@ const SYNTHS: Record<string, { name: string; play: (o: Out, t: number) => number
   "synth:piano": { name: "Piano", play: (o, t) => { [523, 659, 784].forEach((f, i) => piano(o, t + i * 0.2, f)); return 2.0; } },
   "synth:sonar": { name: "Sonar", play: (o, t) => { [1, 0.45, 0.2, 0.09].forEach((k, i) => tone(o, 1200, t + i * 0.32, 0.6, 0.35 * k, 0.005)); return 1.7; } },
   "synth:sonar-doble": { name: "Sonar doble", play: (o, t) => { const e = echo(o, 0.32, 0.45); tone(e, 1200, t, 0.5, 0.32, 0.005); tone(e, 1500, t + 0.16, 0.5, 0.3, 0.005); return 2.0; } },
+  // WhatsApp: mensaje nuevo (dos notas cortas) y "te necesitan" (ding-dong que insiste)
+  "synth:mensaje": { name: "Mensaje nuevo (WhatsApp)", play: (o, t) => { bell(o, t, 1319, 0.5, 0.25); bell(o, t + 0.14, 1760, 0.6, 0.25); return 0.9; } },
+  "synth:asistencia": { name: "Te necesitan (ding-dong)", play: (o, t) => { for (let r = 0; r < 2; r++) { bell(o, t + r * 1.1, 988, 0.9, 0.35); bell(o, t + r * 1.1 + 0.42, 784, 1.1, 0.35); } return 2.4; } },
   "synth:cristal-eco": { name: "Cristal con eco", play: (o, t) => { bell(echo(o, 0.3, 0.45), t, 2093, 1.0, 0.3); return 2.0; } },
 };
 

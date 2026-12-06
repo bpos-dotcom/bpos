@@ -121,7 +121,7 @@ export function encryptKey(plain: string) {
   return `v1:${iv.toString("base64")}:${cipher.getAuthTag().toString("base64")}:${data.toString("base64")}`;
 }
 
-function decryptKey(stored: string) {
+export function decryptKey(stored: string) {
   const [v, iv, tag, data] = stored.split(":");
   if (v !== "v1" || !iv || !tag || !data) return "";
   for (const base of secretBases()) {
