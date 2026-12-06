@@ -73,6 +73,11 @@ const AUTHENTICATED: Record<string, Partial<Record<Cmd, Rule>>> = {
     const check: Check = async (row, ctx) => (await ctx.isMember(row.business_id)) && (await ctx.branchBusiness(row.branch_id)) === row.business_id;
     return { select: { using: MEMBER() }, insert: { check }, update: { using: MEMBER(), check }, delete: { using: MEMBER() } };
   })(),
+  // Historias programadas: la sucursal debe ser del mismo negocio
+  bpos_stories: (() => {
+    const check: Check = async (row, ctx) => (await ctx.isMember(row.business_id)) && (await ctx.branchBusiness(row.branch_id)) === row.business_id;
+    return { select: { using: MEMBER() }, insert: { check }, update: { using: MEMBER(), check }, delete: { using: MEMBER() } };
+  })(),
   bpos_bridge_aliases: memberAll(),
   bpos_backups: memberAll(),
   bpos_online_orders: memberAll(),

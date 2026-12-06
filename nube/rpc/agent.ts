@@ -10,6 +10,7 @@ import { isMember, branchBusiness, randomFrom, randomHex, sha256Hex } from "./co
 import { syncDoc } from "./menu";
 import { nowIso } from "../values";
 import { isSameOrder, repeatKey } from "../../lib/bridge/order-identity";
+import { afterRun, STORY_AGENT_VERSION, STORY_LATE_MS, versionAtLeast, type StoryRepeat } from "../../lib/stories";
 
 type Agent = { id: string; business_id: string; branch_id: string; name: string; version: string; printers: string; last_seen_at: string | null; kiosk_id: string | null };
 
@@ -97,11 +98,30 @@ const poll: RpcFn = async ({ db }, args) => {
            RETURNING id, kind, payload, created_at`,
     params: agent.kiosk_id ? [agent.id, now, agent.branch_id, agent.id] : [agent.id, now, agent.branch_id],
   });
+  // Historias programadas: la que ya toca para esta PC (una por vuelta), solo si su Agent sabe publicarlas
+  const storyAgent = !agent.kiosk_id && versionAtLeast(version ?? agent.version, STORY_AGENT_VERSION);
+  if (storyAgent) {
+    statements.push({
+      sql: `UPDATE bpos_stories SET status = 'publicando', last_run_at = ?, updated_at = ?
+             WHERE id IN (SELECT id FROM bpos_stories WHERE agent_id = ? AND branch_id = ? AND status = 'programada' AND run_at <= ? ORDER BY run_at LIMIT 1)
+             RETURNING id, kind, media_url, text, run_at, repeat`,
+      params: [now, now, agent.id, agent.branch_id, now],
+    });
+  }
   const results = await db.batch(statements);
-  const taken = (results[results.length - 1] || []) as Row[];
-  const jobs = taken
+  const taken = (results[results.length - (storyAgent ? 2 : 1)] || []) as Row[];
+  const jobs: { id: number | string; kind: unknown; payload: unknown }[] = taken
     .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
     .map((j) => ({ id: Number(j.id), kind: j.kind, payload: parse(j.payload) }));
+  if (storyAgent) {
+    const story = ((results[results.length - 1] || []) as Row[])[0];
+    if (story) {
+      const job = await storyJob(db, agent, story);
+      if (job) jobs.push(job);
+    }
+    // Una que se quedó "publicando" (el Agent se cerró a la mitad): se cierra con error
+    if (Math.random() < 0.05) await closeStuckStories(db, agent.id);
+  }
 
   let config: unknown = null;
   if (agent.kiosk_id) {
@@ -116,10 +136,44 @@ const poll: RpcFn = async ({ db }, args) => {
   return { business_name: business?.name ?? null, branch_name: branch?.name ?? null, station_printers: config, jobs };
 };
 
+/** Guarda cómo quedó una historia después de intentar publicarla (y su siguiente vez si se repite) */
+async function settleStory(db: Db, storyId: string, branchId: string, ok: boolean, error: string) {
+  const story = await db.first<{ repeat: string }>("SELECT repeat FROM bpos_stories WHERE id = ? AND branch_id = ?", [storyId, branchId]);
+  if (!story) return;
+  const now = Date.now();
+  const next = afterRun(parse(story.repeat) as StoryRepeat, ok, error.slice(0, 300), now);
+  await db.run(
+    `UPDATE bpos_stories SET status = ?, run_at = COALESCE(?, run_at), last_error = ?, posted_count = posted_count + ?, updated_at = ? WHERE id = ? AND branch_id = ?`,
+    [next.status, next.run_at, next.last_error, ok ? 1 : 0, new Date(now).toISOString(), storyId, branchId]
+  );
+}
+
+/** La historia que tocó se vuelve un trabajo ya tomado por esta PC (o se brinca si la PC estuvo apagada mucho rato) */
+async function storyJob(db: Db, agent: Agent, story: Row) {
+  if (Date.parse(String(story.run_at)) < Date.now() - STORY_LATE_MS) {
+    await settleStory(db, String(story.id), agent.branch_id, false, "No se publicó: la PC o el Agent estaban apagados a esa hora.");
+    return null;
+  }
+  // No pasa por bpos_agent_jobs (su CHECK solo admite trabajos de impresión): el id "story:<id>" regresa en bpos_agent_finish
+  return { id: `story:${story.id}`, kind: "wa-story", payload: { storyId: story.id, kind: story.kind, mediaUrl: story.media_url, text: story.text } };
+}
+
+async function closeStuckStories(db: Db, agentId: string) {
+  const stuck = await db.all<{ id: string; branch_id: string }>("SELECT id, branch_id FROM bpos_stories WHERE agent_id = ? AND status = 'publicando' AND last_run_at < ?", [agentId, ago(10 * 60000)]);
+  for (const s of stuck) await settleStory(db, s.id, s.branch_id, false, "El Agent no terminó de publicarla (¿se cerró o se apagó la PC?).");
+}
+
 const finish: RpcFn = async ({ db }, args) => {
   const agent = await agentByToken(db, args.p_token);
+  const ok = args.p_ok === true;
+  const storyId = /^story:/.test(String(args.p_job_id ?? "")) ? String(args.p_job_id).slice(6) : "";
+  if (storyId) {
+    const error = String((args.p_result as Row | undefined)?.error ?? "No se pudo publicar.");
+    await settleStory(db, storyId, agent.branch_id, ok, error);
+    return undefined;
+  }
   await db.run("UPDATE bpos_agent_jobs SET status = ?, result = ?, done_at = ? WHERE id = ? AND branch_id = ?", [
-    args.p_ok === true ? "done" : "error",
+    ok ? "done" : "error",
     args.p_result === undefined ? null : JSON.stringify(args.p_result),
     nowIso(),
     Number(args.p_job_id),

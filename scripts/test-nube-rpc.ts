@@ -149,6 +149,34 @@ async function main() {
   const s3 = await anon.rpc("bpos_agent_submit_order", { p_token: token, p_order: { platform: "didi", orderId: "1", total: 300 } });
   const { data: keys } = await sa.from("bpos_bridge_orders").select("order_key").like("order_key", "didi|1*");
   check("DiDi #1 de otro día no es duplicado: llave aparte", (s3.data as { duplicate: boolean }).duplicate === false && keys?.length === 2 && keys.some((k) => /^didi\|1\|\d{12}$/.test(k.order_key)), keys);
+  // Historias programadas (lib/stories.ts)
+  const agentId = (paired.data as { agent_id: string }).agent_id;
+  const past = new Date(Date.now() - 60_000).toISOString();
+  const story1 = await sa.from("bpos_stories").insert({ business_id: a.businessId, branch_id: a.branchId, agent_id: agentId, kind: "texto", text: "Martes de alitas", run_at: past }).select("id").single();
+  check("programar una historia", !story1.error, story1.error);
+  const oldPoll = await anon.rpc("bpos_agent_poll", { p_token: token, p_version: "2.0.29" });
+  check("un Agent viejo no recibe historias", (oldPoll.data as { jobs: unknown[] }).jobs.length === 0, oldPoll.data);
+  const sp = await anon.rpc("bpos_agent_poll", { p_token: token, p_version: "2.0.30" });
+  const sj = (sp.data as { jobs: { id: string; kind: string; payload: { storyId: string; text: string } }[] }).jobs;
+  check("el Agent 2.0.30 recibe la historia que ya toca", sj.length === 1 && sj[0].kind === "wa-story" && sj[0].payload.text === "Martes de alitas", sp.data);
+  check("no la recibe dos veces", (await anon.rpc("bpos_agent_poll", { p_token: token, p_version: "2.0.30" })).data.jobs.length === 0);
+  await anon.rpc("bpos_agent_finish", { p_token: token, p_job_id: sj[0].id, p_ok: true, p_result: { success: true } });
+  const { data: stDone } = await sa.from("bpos_stories").select("status, posted_count").eq("id", story1.data!.id).single();
+  check("historia de una vez → publicada", stDone?.status === "publicada" && stDone.posted_count === 1, stDone);
+  const rep = await sa.from("bpos_stories").insert({ business_id: a.businessId, branch_id: a.branchId, agent_id: agentId, kind: "foto", media_url: "https://x/y.jpg", run_at: past, repeat: { days: [0, 1, 2, 3, 4, 5, 6], time: "12:00", tz: "America/Mexico_City" } }).select("id").single();
+  const rp = await anon.rpc("bpos_agent_poll", { p_token: token, p_version: "2.0.30" });
+  const rj = (rp.data as { jobs: { id: string }[] }).jobs;
+  await anon.rpc("bpos_agent_finish", { p_token: token, p_job_id: rj[0].id, p_ok: false, p_result: { success: false, error: "WhatsApp no está abierto" } });
+  const { data: repDone } = await sa.from("bpos_stories").select("status, run_at, last_error").eq("id", rep.data!.id).single();
+  check("la que se repite vuelve a programada con su siguiente hora y el error guardado", repDone?.status === "programada" && Date.parse(repDone.run_at) > Date.now() && repDone.last_error === "WhatsApp no está abierto", repDone);
+  const late = await sa.from("bpos_stories").insert({ business_id: a.businessId, branch_id: a.branchId, agent_id: agentId, kind: "texto", text: "x", run_at: new Date(Date.now() - 7 * 3600e3).toISOString() }).select("id").single();
+  const lp = await anon.rpc("bpos_agent_poll", { p_token: token, p_version: "2.0.30" });
+  const { data: lateDone } = await sa.from("bpos_stories").select("status, last_error").eq("id", late.data!.id).single();
+  check("si la PC estuvo apagada 7 h no se publica tarde", (lp.data as { jobs: unknown[] }).jobs.length === 0 && lateDone?.status === "error" && /apagad/.test(lateDone.last_error), lateDone);
+  await seedBusiness(h, "otro@prueba.mx", "Otro");
+  const sb = await h.signIn("otro@prueba.mx", "secreta123");
+  check("otro negocio no puede programar en esta sucursal", Boolean((await sb.from("bpos_stories").insert({ business_id: a.businessId, branch_id: a.branchId, kind: "texto", run_at: past })).error));
+
   const imp = await anon.rpc("bpos_agent_import", { p_token: token, p_aliases: [{ id: "al1", externalName: "Combo" }], p_orders: [{ platform: "uber", orderId: "abc" }, { platform: "", orderId: "x" }] });
   check("importar equivalencias y pedidos", (imp.data as { aliases: number; orders: number }).aliases === 1 && (imp.data as { orders: number }).orders === 1, imp);
 

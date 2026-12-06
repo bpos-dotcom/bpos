@@ -387,6 +387,8 @@ const AGENT_JOBS = {
   "print-tickets": printTicketsJob,
   "print-original": printOriginalJob,
   "station-printers": async (body) => stationPrintersJob(body),
+  // Historias programadas: estado de WhatsApp desde WhatsApp para Windows (lib/wa-status.js)
+  "wa-story": (body) => require("./lib/wa-status").publishStory(body),
 };
 
 server.post("/print", async (req, res) => {

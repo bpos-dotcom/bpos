@@ -680,6 +680,33 @@ CREATE TABLE IF NOT EXISTS bpos_delivery_links (
 
 CREATE INDEX IF NOT EXISTS bpos_delivery_links_i0 ON bpos_delivery_links (business_id, delivered_at);
 
+CREATE TABLE IF NOT EXISTS bpos_stories (
+  id TEXT NOT NULL,
+  business_id TEXT NOT NULL,
+  branch_id TEXT NOT NULL,
+  agent_id TEXT,
+  kind TEXT NOT NULL DEFAULT 'foto',
+  media_url TEXT NOT NULL DEFAULT '',
+  text TEXT NOT NULL DEFAULT '',
+  channels TEXT NOT NULL DEFAULT '["whatsapp"]',
+  run_at TEXT NOT NULL,
+  repeat TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'programada',
+  last_run_at TEXT,
+  last_error TEXT NOT NULL DEFAULT '',
+  posted_count INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (id),
+  CHECK (kind IN ('foto', 'texto')),
+  CHECK (status IN ('programada', 'publicando', 'publicada', 'error', 'pausada'))
+);
+
+CREATE INDEX IF NOT EXISTS bpos_stories_i0 ON bpos_stories (agent_id, status, run_at);
+
+CREATE INDEX IF NOT EXISTS bpos_stories_i1 ON bpos_stories (business_id, run_at);
+
 CREATE TABLE IF NOT EXISTS sync_records (
   business_id TEXT NOT NULL,
   scope TEXT NOT NULL,

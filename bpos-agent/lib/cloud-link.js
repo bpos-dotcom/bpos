@@ -341,7 +341,11 @@ async function pollOnce() {
     // (o ya mismo si el permiso no está vigente, p. ej. recién pagó o volvió el internet)
     // (de la versión con la que está vinculado: la de Cloudflare también lo firma)
     void license.refresh(getWebUrl(), link.token, !license.status().ok);
-    for (const job of result.jobs || []) await runJob(job);
+    // Una historia tarda ~20 s manejando WhatsApp: va aparte para no detener las impresiones
+    for (const job of result.jobs || []) {
+      if (job.kind === "wa-story") void runJob(job);
+      else await runJob(job);
+    }
     return POLL_MS;
   } catch (error) {
     handleAuthError(error);
