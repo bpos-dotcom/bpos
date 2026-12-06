@@ -55,6 +55,7 @@ import {
   getNextShiftOrderNumberPreview,
 } from "@/lib/order-sequence";
 import { openWhatsapp } from "@/lib/whatsapp";
+import { withDeliveredLink } from "@/lib/delivered";
 import { PendingNoticeButtons } from "@/components/pos/PendingNoticeButtons";
 import { BRANDS_EVENT, getBrands, isAppsOnly, type Brand } from "@/lib/brands";
 import { isRetailType, useBusinessType } from "@/lib/business-type";
@@ -1000,7 +1001,7 @@ function PosScreen() {
         const driver = data.driver;
         sideStep("repartidor", () => {
           assignDriverToSale(newOrder.id, driver);
-          const link = driverWhatsappLink(driver, info);
+          const link = driverWhatsappLink(driver, withDeliveredLink(info, { saleId: newOrder.id, driver }));
           if (link) openWhatsapp(link);
         });
       } else {

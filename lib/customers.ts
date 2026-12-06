@@ -249,3 +249,52 @@ export function customerWhatsapp(customer: Pick<Customer, "phone">, text: string
   const phone = whatsappNumber(customer.phone);
   return phone ? whatsappLink(phone, text) : "";
 }
+
+/** Lo que el bot de WhatsApp guardó de un cliente (B-POS → WhatsApp) */
+export type WaCustomer = { phone: string; name: string; profile_name: string; address: string; orders: number; created_at: string; updated_at: string };
+
+/**
+ * Junta a los clientes que guardó el bot de WhatsApp: al que ya compró se le
+ * completa el nombre o la dirección si faltaban; el que solo ha escrito por
+ * WhatsApp aparece como cliente nuevo (canal WhatsApp).
+ */
+export function mergeWaContacts(list: Customer[], contacts: WaCustomer[]): Customer[] {
+  const out = list.map((c) => ({ ...c }));
+  const byKey = new Map(out.map((c) => [c.key, c]));
+  for (const w of contacts) {
+    const phone = phoneKey(w.phone);
+    if (!phone) continue;
+    const name = cleanName(w.name || "") || cleanName(w.profile_name || "");
+    const found = byKey.get(`tel:${phone}`);
+    if (found) {
+      if ((!found.name || found.name === "Cliente") && name) found.name = name;
+      if (!found.address && w.address) found.address = w.address;
+      if (!found.channels.includes("WhatsApp")) found.channels = [...found.channels, "WhatsApp"];
+      continue;
+    }
+    const at = w.updated_at || w.created_at || new Date().toISOString();
+    const c: Customer = {
+      key: `tel:${phone}`,
+      name: name || "Cliente",
+      phone,
+      address: w.address || "",
+      orders: Number(w.orders) || 0,
+      spent: 0,
+      average: 0,
+      firstAt: w.created_at || at,
+      lastAt: at,
+      favorites: [],
+      channels: ["WhatsApp"],
+      coupons: 0,
+      notes: "",
+      segment: "nuevo",
+      visits: [],
+      onlineOrders: 0,
+      contactedAt: "",
+      origins: [LOCAL_ORIGIN],
+    };
+    out.push(c);
+    byKey.set(c.key, c);
+  }
+  return out.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+}

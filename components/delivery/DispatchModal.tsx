@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DRIVERS_EVENT, assignDriverToSale, driverMessage, driverWhatsappLink, getDrivers, type DispatchInfo, type Driver } from "@/lib/drivers";
 import { openWhatsapp } from "@/lib/whatsapp";
+import { withDeliveredLink } from "@/lib/delivered";
 
 export function DispatchModal({ info, saleId, onClose }: { info: DispatchInfo; saleId?: number; onClose: () => void }) {
   const [drivers, setDrivers] = useState<Driver[]>([]);
@@ -34,7 +35,7 @@ export function DispatchModal({ info, saleId, onClose }: { info: DispatchInfo; s
   };
 
   function send(driver: Driver) {
-    const link = driverWhatsappLink(driver, current);
+    const link = driverWhatsappLink(driver, withDeliveredLink(current, { saleId, driver }));
     if (!link) return;
     openWhatsapp(link);
     if (saleId) assignDriverToSale(saleId, driver);

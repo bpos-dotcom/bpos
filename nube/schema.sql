@@ -581,6 +581,105 @@ CREATE TABLE IF NOT EXISTS sync_heads (
   PRIMARY KEY (business_id)
 );
 
+CREATE TABLE IF NOT EXISTS wa_accounts (
+  business_id TEXT NOT NULL,
+  phone_number_id TEXT NOT NULL,
+  waba_id TEXT NOT NULL DEFAULT '',
+  display_phone TEXT NOT NULL DEFAULT '',
+  verify_token TEXT NOT NULL,
+  token_cipher TEXT NOT NULL DEFAULT '',
+  token_hint TEXT NOT NULL DEFAULT '',
+  secret_cipher TEXT NOT NULL DEFAULT '',
+  bot_enabled INTEGER NOT NULL DEFAULT 0,
+  instructions TEXT NOT NULL DEFAULT '',
+  methods TEXT NOT NULL DEFAULT '{}',
+  templates TEXT NOT NULL DEFAULT '{}',
+  allow_reply INTEGER NOT NULL DEFAULT 0,
+  spend_cap REAL NOT NULL DEFAULT 100,
+  last_webhook_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (business_id),
+  UNIQUE (phone_number_id),
+  UNIQUE (verify_token)
+);
+
+CREATE TABLE IF NOT EXISTS wa_contacts (
+  business_id TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  profile_name TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  order_type TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  maps_url TEXT NOT NULL DEFAULT '',
+  lat REAL,
+  lng REAL,
+  orders INTEGER NOT NULL DEFAULT 0,
+  needs_review INTEGER NOT NULL DEFAULT 0,
+  review_note TEXT NOT NULL DEFAULT '',
+  bot_paused INTEGER NOT NULL DEFAULT 0,
+  human_until TEXT,
+  last_text TEXT NOT NULL DEFAULT '',
+  unread INTEGER NOT NULL DEFAULT 0,
+  last_inbound_id TEXT NOT NULL DEFAULT '',
+  last_inbound_at TEXT,
+  last_outbound_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (business_id, phone)
+);
+
+CREATE INDEX IF NOT EXISTS wa_contacts_i0 ON wa_contacts (business_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS wa_messages (
+  id TEXT NOT NULL,
+  business_id TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  direction TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'text',
+  text TEXT NOT NULL DEFAULT '',
+  media_id TEXT NOT NULL DEFAULT '',
+  media_type TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  cost REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (id),
+  CHECK (direction IN ('in', 'out'))
+);
+
+CREATE INDEX IF NOT EXISTS wa_messages_i0 ON wa_messages (business_id, phone, created_at);
+
+CREATE TABLE IF NOT EXISTS wa_usage (
+  business_id TEXT NOT NULL,
+  month TEXT NOT NULL,
+  service INTEGER NOT NULL DEFAULT 0,
+  utility INTEGER NOT NULL DEFAULT 0,
+  marketing INTEGER NOT NULL DEFAULT 0,
+  cost REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (business_id, month)
+);
+
+CREATE TABLE IF NOT EXISTS bpos_delivery_links (
+  code TEXT NOT NULL,
+  business_id TEXT NOT NULL,
+  slug TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  sale_id TEXT NOT NULL DEFAULT '',
+  customer TEXT NOT NULL DEFAULT '',
+  driver TEXT NOT NULL DEFAULT '',
+  amount REAL NOT NULL DEFAULT 0,
+  collect INTEGER NOT NULL DEFAULT 0,
+  method TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  delivered_at TEXT,
+  PRIMARY KEY (code)
+);
+
+CREATE INDEX IF NOT EXISTS bpos_delivery_links_i0 ON bpos_delivery_links (business_id, delivered_at);
+
 CREATE TABLE IF NOT EXISTS sync_records (
   business_id TEXT NOT NULL,
   scope TEXT NOT NULL,

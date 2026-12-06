@@ -41,6 +41,8 @@ export type DispatchInfo = {
   /** Cómo quedó el pago */
   payment: { paid: true; method: string } | { paid: false; method: string; amount: number; cashWith?: number };
   note?: string;
+  /** Liga "Avisar entregado" de este pedido (lib/delivered.ts) */
+  deliveredUrl?: string;
 };
 
 const money = (n: number) => `$${Number(n || 0).toFixed(2)}`;
@@ -62,6 +64,8 @@ export function driverMessage(info: DispatchInfo) {
     `🏠 ${info.customer.address || "Sin dirección"}${info.customer.reference ? ` (${info.customer.reference})` : ""}`,
     info.customer.mapsUrl ? `📍 ${info.customer.mapsUrl}` : "",
     info.note ? `📝 ${info.note}` : "",
+    // WhatsApp pinta las ligas de azul: el repartidor solo le pica al entregar
+    ...(info.deliveredUrl ? ["", "✅ *Avisar entregado:*", info.deliveredUrl] : []),
   ]
     .filter((l, i, all) => l !== "" || (i > 0 && all[i - 1] !== ""))
     .join("\n")

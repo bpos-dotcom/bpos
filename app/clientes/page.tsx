@@ -14,6 +14,8 @@ import {
   LOCAL_ORIGIN,
   SEGMENTS,
   buildCustomers,
+  mergeWaContacts,
+  type WaCustomer,
   campaignCustomers,
   customerWhatsapp,
   fetchAccountPhones,
@@ -37,7 +39,8 @@ import { mergeOrders } from "@/lib/order-archive";
 
 /** Desde cuándo se cuentan las compras de cada cliente (todo el historial) */
 const HISTORY_START = new Date(2020, 0, 1);
-import { openWhatsapp, whatsappTarget } from "@/lib/whatsapp";
+import { whatsappTarget } from "@/lib/whatsapp";
+import { getWaConnected, sendToCustomer, whatsappApi, type SendOutcome } from "@/lib/wa/client";
 
 const card = "rounded-3xl border border-zinc-800 bg-zinc-950 p-5";
 const input = "w-full rounded-2xl border border-zinc-800 bg-black px-4 py-3 text-white";
@@ -223,10 +226,13 @@ function CampaignPanel({ kind, customers, coupons, accountPhones, onClose }: { k
   }
 
   function write(c: Customer) {
-    const url = customerWhatsapp(c, fillCampaign(text, c));
-    if (!url) return;
-    openWhatsapp(url);
-    markContacted(c.key);
+    const message = fillCampaign(text, c);
+    if (!customerWhatsapp(c, message)) return;
+    // Link (de fábrica) o bot, como se eligió en B-POS → WhatsApp → "Te extrañamos y promociones"
+    const out = sendToCustomer({ kind: "campana", phone: c.phone, text: message, vars: { name: c.name, text: message, business: getBusinessSettings().businessName } });
+    const done = (o: SendOutcome) => (o === "link" || o === "bot") && markContacted(c.key);
+    if (out instanceof Promise) void out.then(done);
+    else done(out);
   }
 
   return (
@@ -306,8 +312,18 @@ function CustomersTab({ coupons }: { coupons: Coupon[] }) {
   const archived = useArchivedOrders(HISTORY_START, null);
   const cloudNotice = archivedNotice(archived);
   useEffect(() => {
-    const load = () => setCustomers(buildCustomers(mergeOrders(loadReportSources().orders, archived.orders)));
+    // Más los que guardó el bot de WhatsApp (si hay número conectado)
+    let wa: WaCustomer[] = [];
+    const load = () => setCustomers(mergeWaContacts(buildCustomers(mergeOrders(loadReportSources().orders, archived.orders)), wa));
     load();
+    if (getWaConnected())
+      void whatsappApi({ action: "contactos" })
+        .then((b) => {
+          if (!b.success || !Array.isArray(b.contacts)) return;
+          wa = b.contacts as WaCustomer[];
+          load();
+        })
+        .catch(() => undefined);
     fetchAccountPhones()
       .then(setAccountPhones)
       .catch(() => setAccountPhones(new Set()));

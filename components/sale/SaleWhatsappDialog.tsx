@@ -16,6 +16,7 @@ import { PUSH_SERVER } from "@/lib/push/rules";
 import { loadSavedOrders, saveSavedOrders } from "@/lib/sale-actions";
 import { markSaleWhatsapp, SALE_WHATSAPP_LABEL, saleWhatsappOptions, saleWhatsappText, type SaleWhatsappOption } from "@/lib/sale-whatsapp";
 import { openWhatsapp, whatsappLink } from "@/lib/whatsapp";
+import { sendToCustomer, type SendOutcome } from "@/lib/wa/client";
 
 type Order = SavedOrder & { notices?: Partial<Record<string, string>>; localOrderNumber?: number };
 
@@ -69,14 +70,19 @@ export function SaleWhatsappDialog({ order: initial, onClose }: { order: Order; 
 
   function send(option: SaleWhatsappOption) {
     if (!phone) return;
-    const opened = openWhatsapp(whatsappLink(phone, saleWhatsappText(order, option, ctx)));
-    if (!opened) {
-      setWarn("El navegador bloqueó WhatsApp. Permite las ventanas emergentes de B-POS y vuelve a tocarlo.");
-      return;
-    }
-    const updated = markSaleWhatsapp(order, option, new Date().toISOString());
-    setOrder(updated);
-    saveOrder(updated);
+    const text = saleWhatsappText(order, option, ctx);
+    const mark = (o: SendOutcome) => {
+      if (o === "blocked") return setWarn("El navegador bloqueó WhatsApp. Permite las ventanas emergentes de B-POS y vuelve a tocarlo.");
+      if (o !== "link" && o !== "bot") return;
+      const updated = markSaleWhatsapp(order, option, new Date().toISOString());
+      setOrder(updated);
+      saveOrder(updated);
+    };
+    // Mensaje libre: siempre se abre el chat. Lo demás, link o bot como se eligió en B-POS → WhatsApp
+    if (option === "libre") return mark(openWhatsapp(whatsappLink(phone, text)) ? "link" : "blocked");
+    const out = sendToCustomer({ kind: option, phone, text, vars: { name: order.details.customerName, folio: ctx.folio, business: ctx.businessName, text } });
+    if (out instanceof Promise) void out.then(mark);
+    else mark(out);
   }
 
   const options = saleWhatsappOptions(order, ctx);
