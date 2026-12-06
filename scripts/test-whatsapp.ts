@@ -80,6 +80,25 @@ async function main() {
   check("estado leído", p.statuses[0].status === "read" && p.statuses[0].category === "service");
   check("eco de lo que contestó el negocio", p.echoes[0].text === "Ya va, joven");
 
+
+  // ---------------------------------------------------------------- Conectar con Facebook (coexistencia)
+  const calls: { url: string; body: string }[] = [];
+  const fbFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(url), body: String(init?.body || "") });
+    const u = String(url);
+    if (u.includes("oauth/access_token")) return new Response(JSON.stringify(u.includes("code=bueno") ? { access_token: "EAAB-negocio" } : { error: { message: "code expired" } }), { status: u.includes("code=bueno") ? 200 : 400 });
+    if (u.includes("/phone_numbers")) return new Response(JSON.stringify({ data: [{ id: "PN9", display_phone_number: "+52 56 3182 0373" }] }), { status: 200 });
+    return new Response(JSON.stringify({ success: true }), { status: 200 });
+  }) as typeof fetch;
+  const biz = await meta.exchangeCode("123456", "secreto", "bueno", fbFetch);
+  check("el código de Facebook se cambia por el token del negocio", biz === "EAAB-negocio" && calls[0].url.includes("client_id=123456") && calls[0].url.includes("client_secret=secreto"));
+  let expired = "";
+  await meta.exchangeCode("123456", "secreto", "viejo", fbFetch).catch((e: Error) => (expired = e.message));
+  check("código vencido da un error claro", expired.includes("Meta no aceptó la conexión"), expired);
+  check("si Facebook no manda el número se busca en la cuenta", (await meta.firstPhoneNumber("EAAB-negocio", "W9", fbFetch)) === "PN9");
+  await meta.syncBusinessApp("EAAB-negocio", "PN9", "history", fbFetch);
+  const sync = calls[calls.length - 1];
+  check("se pide la plática de la app de WhatsApp Business", sync.url.endsWith("/PN9/smb_app_data") && JSON.parse(sync.body).sync_type === "history");
   // ---------------------------------------------------------------- la nube
   const h = await makeHarness();
   const a = await seedBusiness(h, "dueno@wa.mx", "Burger Prueba");

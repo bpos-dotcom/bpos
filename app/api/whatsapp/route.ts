@@ -2,17 +2,18 @@ import type { NextRequest } from "next/server";
 import { randomBytes } from "node:crypto";
 import { aiPreflight, aiReply, aiSession } from "@/lib/ai/cloud";
 import { adminDb, encryptKey, keyHint } from "@/lib/ai/settings";
-import { downloadMedia, ensureTemplates, MetaError, phoneInfo, subscribeApp } from "@/lib/wa/meta";
+import { downloadMedia, ensureTemplates, exchangeCode, firstPhoneNumber, MetaError, phoneInfo, subscribeApp, syncBusinessApp } from "@/lib/wa/meta";
 import { waMethods, waPhone, WA_KIND_IDS, WEBHOOK_URL, type WaKind } from "@/lib/wa/plan";
 import { replyFromInbox, sendNotice } from "@/lib/wa/send";
 import { aiAllowed } from "@/lib/wa/server";
 import { isClubMember } from "@/lib/wa/bot";
-import { accountByBusiness, accountToken, getContact, getUsage, listContacts, messagesOf, saveContact, updateAccount, type WaAccount } from "@/lib/wa/store";
+import { accountByBusiness, accountSecret, accountToken, getContact, getUsage, listContacts, messagesOf, saveContact, updateAccount, type WaAccount } from "@/lib/wa/store";
 
 /**
  * B-POS → WhatsApp (con la sesión del negocio):
  *   estado                         → conexión, ajustes, plantillas y gasto del mes
  *   conectar { phoneNumberId, wabaId, token, appSecret }
+ *   coexistencia { appId, code, wabaId, phoneNumberId?, appSecret? } → "Conectar con Facebook"
  *   guardar { botEnabled, instructions, methods }
  *   plantillas                     → da de alta las que falten y trae su estado
  *   desconectar
@@ -91,16 +92,10 @@ export async function POST(request: NextRequest) {
       return aiReply(request, { ...base, usage: await getUsage(db, businessId), ai: await aiAllowed(db, businessId) });
     }
 
-    if (action === "conectar") {
-      const phoneNumberId = text(body.phoneNumberId, 40).replace(/\D/g, "");
-      const wabaId = text(body.wabaId, 40).replace(/\D/g, "");
-      const token = text(body.token, 1000) || accountToken(account);
-      const appSecret = text(body.appSecret, 200);
-      if (!phoneNumberId || !wabaId) return aiReply(request, { success: false, error: "Falta el identificador del número o el de la cuenta de WhatsApp Business." }, 400);
-      if (!token) return aiReply(request, { success: false, error: "Falta el token de acceso de Meta." }, 400);
-      if (!appSecret && !account.secret_cipher) return aiReply(request, { success: false, error: "Falta la clave secreta de la app de Meta." }, 400);
+    // Guarda la conexión (token pegado a mano o el que regresa "Conectar con Facebook")
+    const connect = async (phoneNumberId: string, wabaId: string, token: string, appSecret: string) => {
       const { data: taken } = await db.from("wa_accounts").select("business_id").eq("phone_number_id", phoneNumberId).maybeSingle();
-      if (taken && taken.business_id !== businessId) return aiReply(request, { success: false, error: "Ese número ya está conectado a otro negocio de B-POS." }, 409);
+      if (taken && taken.business_id !== businessId) return { error: "Ese número ya está conectado a otro negocio de B-POS." };
       const info = await phoneInfo(token, phoneNumberId);
       await subscribeApp(token, wabaId);
       const templates = await ensureTemplates(token, wabaId).catch(() => ({}));
@@ -114,7 +109,40 @@ export async function POST(request: NextRequest) {
         templates,
       });
       account = (await accountByBusiness(db, businessId))!;
-      return aiReply(request, { success: true, account: publicAccount(account), verifiedName: info.name });
+      return { info };
+    };
+
+    if (action === "conectar") {
+      const phoneNumberId = text(body.phoneNumberId, 40).replace(/\D/g, "");
+      const wabaId = text(body.wabaId, 40).replace(/\D/g, "");
+      const token = text(body.token, 1000) || accountToken(account);
+      const appSecret = text(body.appSecret, 200);
+      if (!phoneNumberId || !wabaId) return aiReply(request, { success: false, error: "Falta el identificador del número o el de la cuenta de WhatsApp Business." }, 400);
+      if (!token) return aiReply(request, { success: false, error: "Falta el token de acceso de Meta." }, 400);
+      if (!appSecret && !account.secret_cipher) return aiReply(request, { success: false, error: "Falta la clave secreta de la app de Meta." }, 400);
+      const r = await connect(phoneNumberId, wabaId, token, appSecret);
+      if (r.error) return aiReply(request, { success: false, error: r.error }, 409);
+      return aiReply(request, { success: true, account: publicAccount(account), verifiedName: r.info?.name || "" });
+    }
+
+    // "Conectar con Facebook": la ventanita regresa un código y la cuenta; tu app de WhatsApp Business sigue funcionando
+    if (action === "coexistencia") {
+      const appId = text(body.appId, 40).replace(/\D/g, "");
+      const code = text(body.code, 2000);
+      const wabaId = text(body.wabaId, 40).replace(/\D/g, "");
+      const appSecret = text(body.appSecret, 200) || accountSecret(account);
+      if (!appId || !code) return aiReply(request, { success: false, error: "Falta el identificador de la app o Facebook no regresó la conexión. Vuelve a intentarlo." }, 400);
+      if (!appSecret) return aiReply(request, { success: false, error: "Falta la clave secreta de la app de Meta." }, 400);
+      if (!wabaId) return aiReply(request, { success: false, error: "Facebook no regresó tu cuenta de WhatsApp Business. Vuelve a intentarlo hasta el final (botón Finalizar)." }, 400);
+      const token = await exchangeCode(appId, appSecret, code);
+      const phoneNumberId = text(body.phoneNumberId, 40).replace(/\D/g, "") || (await firstPhoneNumber(token, wabaId));
+      if (!phoneNumberId) return aiReply(request, { success: false, error: "No se encontró el número en tu cuenta de WhatsApp Business." }, 400);
+      const r = await connect(phoneNumberId, wabaId, token, text(body.appSecret, 200));
+      if (r.error) return aiReply(request, { success: false, error: r.error }, 409);
+      // Contactos y plática de la app (Meta solo deja pedirlos una vez); si falla no importa
+      await syncBusinessApp(token, phoneNumberId, "smb_app_state_sync").catch(() => undefined);
+      await syncBusinessApp(token, phoneNumberId, "history").catch(() => undefined);
+      return aiReply(request, { success: true, account: publicAccount(account), verifiedName: r.info?.name || "" });
     }
 
     if (action === "guardar") {
