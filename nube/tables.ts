@@ -601,6 +601,31 @@ export const TABLES: Table[] = [
     ["code"],
     { indexes: ["(business_id, delivered_at)"] }
   ),
+  // Historias programadas (lib/stories.ts): B-POS Agent las publica en WhatsApp para Windows
+  t(
+    "bpos_stories",
+    [
+      c("id", "uuid", { def: UUID }),
+      c("business_id", "uuid"),
+      c("branch_id", "uuid"),
+      c("agent_id", "text", { null: true }),
+      c("kind", "text", { def: v("foto") }),
+      c("media_url", "text", { def: v("") }),
+      c("text", "text", { def: v("") }),
+      c("channels", "json", { def: v(["whatsapp"]) }),
+      c("run_at", "ts"),
+      c("repeat", "json", { def: v({}) }),
+      c("status", "text", { def: v("programada") }),
+      c("last_run_at", "ts", { null: true }),
+      c("last_error", "text", { def: v("") }),
+      c("posted_count", "int", { def: v(0) }),
+      c("created_by", "uuid", { null: true, def: { kind: "uid" } }),
+      c("created_at", "ts", { def: NOW }),
+      c("updated_at", "ts", { def: NOW }),
+    ],
+    ["id"],
+    { indexes: ["(agent_id, status, run_at)", "(business_id, run_at)"], checks: [oneOf("kind", ["foto", "texto"]), oneOf("status", ["programada", "publicando", "publicada", "error", "pausada"])] }
+  ),
   t(
     "sync_records",
     [
