@@ -86,6 +86,7 @@ const BUSINESS_KEYS = new Set([
   "bpos_business_settings",
   "bpos_suppliers",
   "bpos_purchase_aliases",
+  "bpos_production", // productos de producción y su rendimiento (lib/production.ts)
   "bpos_bridge_aliases",
   "bpos_purchase_ticket_templates_v1",
   "bpos_ingredient_cost_history",
@@ -116,6 +117,7 @@ const APP_EVENTS = [
   "bpos:payment-methods-updated",
   "bpos:permissions-updated",
   "bpos:photo-gallery-updated",
+  "bpos:production-updated",
   "bpos:productivity-updated",
   "bpos:purchase-ticket-templates-updated",
   "bpos:purchases-updated",
