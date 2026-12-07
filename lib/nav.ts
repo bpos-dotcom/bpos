@@ -66,6 +66,7 @@ export const NAV: NavGroup[] = [
       { label: "Packaging", href: "/configuracion/packaging", icon: "🥡", sub: "Inventario" },
       { label: "Compras", href: "/compras", icon: "🛍️", sub: "Inventario" },
       { label: "Pedido sugerido", href: "/inventario/pedido", icon: "🚚", sub: "Inventario" },
+      { label: "Producción", href: "/inventario/produccion", icon: "🏭", sub: "Inventario" },
       { label: "Ingredientes", href: "/configuracion/ingredientes", icon: "🧂", sub: "Inventario" },
       { label: "Productos", href: "/configuracion/productos", icon: "🍔" },
       { label: "Estudio Fotográfico", href: "/configuracion/estudio-ia", icon: "📸", aiBadge: true },

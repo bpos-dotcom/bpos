@@ -7,9 +7,11 @@ import { getCurrentUser } from "@/lib/auth";
 import { resolveOperationsAlert, upsertOperationsAlert } from "@/lib/notifications/operationsCenter";
 import { whatsappLink } from "@/lib/whatsapp";
 import { applyPurchaseToArticles } from "@/lib/retail";
+import type { ProductionUse } from "@/lib/production";
+import { outputUnitCost, productionReason } from "@/lib/production-math";
 
 export type Supplier = { id:string; name:string; phone?:string; whatsapp?:string; rfc?:string; notes?:string; active:boolean; createdAt:string; };
-export type PurchaseItem = { id:string; ticketName?:string; ingredientId:number; ingredientName:string; purchasedQuantity:number; inventoryQuantity:number; unit:Ingredient["unit"]; lineTotal:number; receivedQuantity?:number; };
+export type PurchaseItem = { id:string; ticketName?:string; ingredientId:number; ingredientName:string; purchasedQuantity:number; inventoryQuantity:number; unit:Ingredient["unit"]; lineTotal:number; receivedQuantity?:number; /** Parte del renglón que se fue a producción (dedos de queso con el queso de este ticket) */ production?:ProductionUse; };
 /** paidWeekOf: lunes (AAAA-MM-DD) de la semana de ingresos con que se pagó; sin él, la semana de la compra */
 export type Purchase = { paidWeekOf?:string; id:string; folio:string; createdAt:string; supplier:string; invoice?:string; paymentMethod?:string; subtotal:number; tax:number; total:number; items:PurchaseItem[]; note?:string; source:"manual"|"ocr"|"shopping-list"; ocrText?:string; imageName?:string; status:"confirmed"|"cancelled"; cancelledAt?:string; cancelledBy?:string; cancellationReason?:string; createdBy?:string; };
 /** occasional: compra de una sola vez (emergencia, otro proveedor): se pagó, pero su precio no es el costo del insumo */
@@ -33,6 +35,8 @@ export function saveSupplier(input:Omit<Supplier,"id"|"createdAt"|"active"> & Pa
 
 export function getPurchases():Purchase[]{return read(PURCHASES_KEY,[]);}
 export function getIngredientCostHistory():IngredientCostRecord[]{return read(COSTS_KEY,[]);}
+/** Agrega un costo al historial (producción: costo por pieza de lo que se preparó) */
+export function addIngredientCostRecord(record:IngredientCostRecord){write(COSTS_KEY,[...getIngredientCostHistory(),record]);}
 /** Costo vigente del insumo: la compra más reciente que no fue ocasional */
 export function getLatestIngredientCost(ingredientId:number){return getIngredientCostHistory().filter(x=>x.ingredientId===ingredientId&&!x.occasional).sort((a,b)=>+new Date(b.purchasedAt)-+new Date(a.purchasedAt))[0];}
 
@@ -42,6 +46,12 @@ export function registerPurchase(input:Omit<Purchase,"id"|"folio"|"createdAt"|"s
  if(!input.items.length) throw new Error("Agrega al menos un producto.");
  const user=getCurrentUser(); const now=new Date().toISOString();
  const purchase:Purchase={...input,id:`purchase-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,folio:nextFolio(),createdAt:now,status:"confirmed",createdBy:user.name};
+ // Lo que va a producción se revisa antes de mover nada
+ for(const item of purchase.items){
+   const p=item.production; if(!p) continue;
+   if(!(p.inputQuantity>0)||p.inputQuantity>item.inventoryQuantity+1e-9) throw new Error(`Lo que va a producción de ${item.ingredientName} debe ser más de 0 y no más de lo que entró (${item.inventoryQuantity} ${item.unit}).`);
+   if(!(p.outputQuantity>0)) throw new Error(`Escribe cuánto sale de ${p.outputName}.`);
+ }
  const costHistory=getIngredientCostHistory();
  for(const item of purchase.items){
    if(!Number.isFinite(item.inventoryQuantity)||item.inventoryQuantity<=0) throw new Error(`Cantidad inválida: ${item.ingredientName}`);
@@ -50,6 +60,15 @@ export function registerPurchase(input:Omit<Purchase,"id"|"folio"|"createdAt"|"s
      const previous=getLatestIngredientCost(item.ingredientId); const unitCost=item.lineTotal/item.inventoryQuantity;
      costHistory.push({id:`cost-${Date.now()}-${item.id}`,ingredientId:item.ingredientId,ingredientName:item.ingredientName,supplier:purchase.supplier,purchaseId:purchase.id,purchasedAt:now,inventoryQuantity:item.inventoryQuantity,total:item.lineTotal,unitCost});
      if(previous?.unitCost && unitCost>previous.unitCost*1.1){ const pct=((unitCost/previous.unitCost)-1)*100; upsertOperationsAlert({id:`purchase-cost:${purchase.id}:${item.ingredientId}`,priority:"warning",title:"Aumento de costo",message:`${item.ingredientName} aumentó ${pct.toFixed(1)}% (${previous.unitCost.toFixed(2)} → ${unitCost.toFixed(2)} por ${item.unit}).`,source:"Compras",moduleHref:"/compras",metadata:{purchaseId:purchase.id,ingredientId:item.ingredientId,previousUnitCost:previous.unitCost,unitCost}}); }
+   }
+   // Va para producción: sale esa parte del insumo y entran las piezas, con su costo por pieza
+   if(item.production){
+     const p=item.production;
+     const reason=productionReason({inputName:item.ingredientName,inputQuantity:p.inputQuantity,inputUnit:item.unit,outputName:p.outputName,outputQuantity:p.outputQuantity,outputUnit:p.outputUnit,origin:`compra ${purchase.folio}`});
+     adjustInventory({ingredientId:item.ingredientId,quantity:p.inputQuantity,adjustmentType:"Ajuste negativo",reason});
+     adjustInventory({ingredientId:p.outputIngredientId,quantity:p.outputQuantity,adjustmentType:"Ajuste positivo",reason});
+     const outCost=item.lineTotal>0?outputUnitCost(item.lineTotal/item.inventoryQuantity,p.inputQuantity,p.outputQuantity):0;
+     if(outCost>0) costHistory.push({id:`cost-prod-${Date.now()}-${item.id}`,ingredientId:p.outputIngredientId,ingredientName:p.outputName,supplier:"Producción",purchaseId:purchase.id,purchasedAt:now,inventoryQuantity:p.outputQuantity,total:Math.round(outCost*p.outputQuantity*100)/100,unitCost:outCost});
    }
  }
  write(COSTS_KEY,costHistory); write(PURCHASES_KEY,[...getPurchases(),purchase]);
@@ -111,7 +130,7 @@ export function setManualCost(input:{ingredientId:number;ingredientName:string;u
  return record;
 }
 
-export function cancelPurchase(id:string,reason:string){ if(!reason.trim()) throw new Error("El motivo de cancelación es obligatorio."); const purchases=getPurchases(); const purchase=purchases.find(x=>x.id===id); if(!purchase||purchase.status==="cancelled") throw new Error("Compra no disponible para cancelar."); const user=getCurrentUser(); purchase.items.forEach(item=>adjustInventory({ingredientId:item.ingredientId,quantity:item.inventoryQuantity,adjustmentType:"Ajuste negativo",reason:`Cancelación ${purchase.folio} · ${reason}`})); const next=purchases.map(x=>x.id===id?{...x,status:"cancelled" as const,cancelledAt:new Date().toISOString(),cancelledBy:user.name,cancellationReason:reason}:x); write(PURCHASES_KEY,next); write(COSTS_KEY,getIngredientCostHistory().filter(c=>c.purchaseId!==id)); addAuditEvent({category:"Compras",action:"purchase.cancelled",description:`${purchase.folio} cancelada: ${reason}`,userId:String(user.id),userName:user.name,entityId:id}); }
+export function cancelPurchase(id:string,reason:string){ if(!reason.trim()) throw new Error("El motivo de cancelación es obligatorio."); const purchases=getPurchases(); const purchase=purchases.find(x=>x.id===id); if(!purchase||purchase.status==="cancelled") throw new Error("Compra no disponible para cancelar."); const user=getCurrentUser(); purchase.items.forEach(item=>{ const p=item.production; if(p&&p.outputQuantity>0){ adjustInventory({ingredientId:p.outputIngredientId,quantity:p.outputQuantity,adjustmentType:"Ajuste negativo",reason:`Cancelación ${purchase.folio} (producción de ${p.outputName}) · ${reason}`}); adjustInventory({ingredientId:item.ingredientId,quantity:p.inputQuantity,adjustmentType:"Ajuste positivo",reason:`Cancelación ${purchase.folio} (regresa lo de producción) · ${reason}`}); } adjustInventory({ingredientId:item.ingredientId,quantity:item.inventoryQuantity,adjustmentType:"Ajuste negativo",reason:`Cancelación ${purchase.folio} · ${reason}`}); }); const next=purchases.map(x=>x.id===id?{...x,status:"cancelled" as const,cancelledAt:new Date().toISOString(),cancelledBy:user.name,cancellationReason:reason}:x); write(PURCHASES_KEY,next); write(COSTS_KEY,getIngredientCostHistory().filter(c=>c.purchaseId!==id)); addAuditEvent({category:"Compras",action:"purchase.cancelled",description:`${purchase.folio} cancelada: ${reason}`,userId:String(user.id),userName:user.name,entityId:id}); }
 
 /** Cambia con qué semana de ingresos se pagó una compra (Finanzas la cuenta en esa semana) */
 export function setPurchaseWeek(id:string,weekOf:string){
