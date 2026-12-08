@@ -8,6 +8,8 @@
  */
 import { headers } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
+import type { SaleSchedule } from "@/lib/sale-schedule";
+import { MenuCloser } from "./MenuCloser";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/client";
 import { normalizeDigitalMenu, type DigitalMenuSettings } from "@/lib/digital-menu";
 
@@ -25,7 +27,7 @@ export const MAPS_QUERY = "Prol. Francisco I. Madero 364 Nte, Niños Héroes, 35
 export const OWNER = "Tomas Gerardo Chavarria Coronado";
 export const ICONS = { icon: `${ASSETS}/logo.png`, apple: `${ASSETS}/logo.png` };
 
-export type Product = { id: number | string; name: string; category?: string; price: number | string; image?: string; description?: string | null };
+export type Product = { id: number | string; name: string; category?: string; price: number | string; image?: string; description?: string | null; saleSchedule?: SaleSchedule | null };
 export type MenuData = { business: { name: string; logo: string }; menu: DigitalMenuSettings; products: Product[]; top: { id: number | string; qty: number }[] };
 
 export async function loadMenu(): Promise<MenuData | null> {
@@ -117,7 +119,8 @@ export function SiteHeader({ links, active }: { links: Links; active: "inicio" |
         <a href={WA_ORDER} target="_blank" rel="noopener" className="ml-auto whitespace-nowrap rounded-full bg-orange-500 px-4 py-2 text-sm font-extrabold text-white transition hover:bg-orange-400 lg:ml-2">
           Pedir ahora
         </a>
-        <details className="relative lg:hidden">
+        <MenuCloser />
+        <details data-bp-menu className="relative lg:hidden">
           <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-2xl text-white [&::-webkit-details-marker]:hidden" aria-label="Abrir menú">
             ☰
           </summary>

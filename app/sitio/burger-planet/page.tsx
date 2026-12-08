@@ -12,6 +12,7 @@
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import { isSoldOut, publicHoursLabel } from "@/lib/digital-menu";
+import { DAY_NAMES, cleanSchedule } from "@/lib/sale-schedule";
 import {
   ADDRESS, ASSETS, CLUB_URL, EMAIL, FACEBOOK, ICONS, INSTAGRAM, MAPS_QUERY, MENU_URL, WA_ORDER, WHATSAPP_LABEL,
   SectionTitle, SiteFooter, SiteHeader, WhatsappIcon, loadClub, loadMenu, price, siteLinks, wa, type Club, type Product,
@@ -57,6 +58,19 @@ const CATEGORIES: { category: string; label: string; prefer?: string }[] = [
 /** Categoría del menú digital que se muestra como "Promociones" */
 const PROMO_CATEGORY = "Promociones Diarias";
 
+/** Día de la semana en Lerdo (0 = domingo); el servidor corre en UTC */
+function todayInLerdo() {
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Mexico_City", weekday: "short" }).format(new Date());
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(day);
+}
+
+/** Días de la promo según su horario de venta en el menú digital ("Viernes", "Todos los días") */
+function promoDays(p: Product) {
+  const days = cleanSchedule(p.saleSchedule || undefined)?.days || [];
+  if (days.length === 0) return { label: "Todos los días", today: true };
+  return { label: days.map((d) => DAY_NAMES[d]).join(" y "), today: days.includes(todayInLerdo()) };
+}
+
 export default async function BurgerPlanetHome() {
   const [data, club, links] = await Promise.all([loadMenu(), loadClub(), siteLinks()]);
   const hidden = new Set((data?.menu.hidden || []).map(String));
@@ -78,7 +92,7 @@ export default async function BurgerPlanetHome() {
 
   const promos = products
     .filter((p) => p.category === PROMO_CATEGORY)
-    .map((p) => ({ ...p, soldOut: data ? isSoldOut(data.menu, Number(p.id)) : false }));
+    .map((p) => ({ ...p, soldOut: data ? isSoldOut(data.menu, Number(p.id)) : false, days: promoDays(p) }));
 
   const favorites = (data?.top || [])
     .map((t) => products.find((p) => String(p.id) === String(t.id)))
@@ -192,34 +206,7 @@ export default async function BurgerPlanetHome() {
         </section>
       )}
 
-      {/* Promociones: visor de "Promociones Diarias" del menú digital */}
-      {promos.length > 0 && (
-        <section id="promociones" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
-          <SectionTitle kicker="Promociones" title="Promociones del día" text="Aprovecha nuestras promociones vigentes. Se pueden pedir directo en nuestro menú en línea." />
-          <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            {promos.map((p) => (
-              <a key={String(p.id)} href={MENU_URL} className={`relative flex flex-col rounded-3xl border border-orange-100 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md ${p.soldOut ? "opacity-60" : ""}`}>
-                <span className="absolute left-2 top-2 z-10 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">Promo</span>
-                {p.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- foto del producto
-                  <img src={p.image} alt={p.name} loading="lazy" className="mx-auto aspect-square w-full object-contain" />
-                ) : (
-                  <span className="flex aspect-square w-full items-center justify-center rounded-2xl bg-orange-50 text-5xl">🍔</span>
-                )}
-                <b className="mt-2 block text-sm leading-snug">{p.name}</b>
-                {p.description && <span className="mt-0.5 block text-xs text-zinc-500">{p.description}</span>}
-                <span className="mt-auto pt-1 text-lg font-extrabold text-orange-600">{price(p.price)}</span>
-                {p.soldOut && <span className="text-xs font-bold text-zinc-500">Agotado por hoy</span>}
-              </a>
-            ))}
-          </div>
-          <p className="mt-4 text-center">
-            <a href={MENU_URL} className="inline-block rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-orange-400">Pedir promociones →</a>
-          </p>
-        </section>
-      )}
-
-      {/* Los más pedidos */}
+      {/* Los más pedidos (antes que las promociones, a petición del dueño) */}
       {favorites.length > 0 && (
         <section className="mx-auto max-w-6xl px-5 pt-16">
           <SectionTitle title="Los más pedidos" text="Lo que más disfrutan nuestros clientes." />
@@ -233,6 +220,42 @@ export default async function BurgerPlanetHome() {
               </a>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* Promociones: visor de "Promociones Diarias" del menú digital; en gris las que no son de hoy */}
+      {promos.length > 0 && (
+        <section id="promociones" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
+          <SectionTitle kicker="Promociones" title="Promociones diarias" text="Cada día tiene su promo: las de hoy están a color. Se pueden pedir directo en nuestro menú en línea." />
+          <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {promos.map((p) => (
+              <a key={String(p.id)} href={MENU_URL} className={`relative flex flex-col rounded-3xl border border-orange-100 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md ${p.soldOut ? "opacity-60" : ""}`}>
+                <span className="absolute z-10 flex items-center gap-1.5" style={{ top: 8, left: 8, right: 8 }}>
+                  <span className="shrink-0 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">Promo</span>
+                  <span className="truncate text-xs font-extrabold uppercase text-orange-600">{p.days.label}</span>
+                </span>
+                {p.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- foto del producto
+                  <img src={p.image} alt={p.name} loading="lazy" className="mx-auto aspect-square w-full object-contain" style={p.days.today ? undefined : { filter: "grayscale(1)", opacity: 0.5 }} />
+                ) : (
+                  <span className="flex aspect-square w-full items-center justify-center rounded-2xl bg-orange-50 text-5xl">🍔</span>
+                )}
+                <b className="mt-2 block text-sm leading-snug">{p.name}</b>
+                {p.description && <span className="mt-0.5 block text-xs text-zinc-500">{p.description}</span>}
+                <span className={`mt-auto pt-1 text-lg font-extrabold ${p.days.today ? "text-orange-600" : "text-zinc-400"}`}>{price(p.price)}</span>
+                {p.soldOut ? (
+                  <span className="text-xs font-bold text-zinc-500">Agotado por hoy</span>
+                ) : !p.days.today ? (
+                  <span className="text-xs font-bold text-zinc-500">Disponible el {p.days.label.toLowerCase()}</span>
+                ) : p.days.label !== "Todos los días" ? (
+                  <span className="text-xs font-extrabold text-green-700">¡Hoy!</span>
+                ) : null}
+              </a>
+            ))}
+          </div>
+          <p className="mt-4 text-center">
+            <a href={MENU_URL} className="inline-block rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-orange-400">Pedir promociones →</a>
+          </p>
         </section>
       )}
 
