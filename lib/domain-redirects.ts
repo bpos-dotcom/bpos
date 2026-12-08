@@ -29,8 +29,8 @@ export const DOMAIN_HOMES: Record<string, string> = {
   "burgerplanet.com.mx": "/sitio/burger-planet",
 };
 
-/** Subpáginas del sitio propio (burgerplanet.com.mx/nosotros → /sitio/burger-planet/nosotros) */
-const HOME_PAGES = ["nosotros"];
+/** Subpáginas del sitio propio (burgerplanet.com.mx/nosotros → /sitio/burger-planet/nosotros); CloudGate las deja ver sin cuenta */
+export const HOME_PAGES = ["nosotros"];
 
 /** Archivos y páginas del sitio propio que no deben mandarse al menú */
 const HOME_ASSETS = `_next/|sitio/|favicon|(?:${HOME_PAGES.join("|")})/?$`;

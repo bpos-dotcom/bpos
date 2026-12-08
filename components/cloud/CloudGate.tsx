@@ -35,6 +35,7 @@ import { SignupForm } from "@/components/cloud/SignupForm";
 import { LicenseLock } from "@/components/cloud/LicenseLock";
 import { ServicesLock } from "@/components/cloud/ServicesLock";
 import { ServicesLanding } from "@/components/services/ServicesLanding";
+import { HOME_PAGES } from "@/lib/domain-redirects";
 
 const ACCOUNT_CACHE_KEY = "bpos_sync_account";
 /** Más que esto sin respuesta de la nube al abrir: se entra con la cuenta guardada en este equipo */
@@ -64,6 +65,8 @@ type GateState =
 export const PUBLIC_PATHS = ["/demo", "/m", "/sitio", "/fidelidad", "/kiosco", "/meseros", "/kds", "/evidencia", "/capel", "/entregado", "/escaner", "/terminos", "/privacidad", "/servicios/login"];
 export const isPublicPath = (pathname: string) =>
   pathname === "/" ||
+  // Subpáginas de los sitios propios (burgerplanet.com.mx/nosotros): el navegador ve la ruta corta
+  HOME_PAGES.some((p) => pathname === `/${p}`) ||
   PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 export function CloudGate({ children }: { children: React.ReactNode }) {
