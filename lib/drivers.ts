@@ -35,6 +35,8 @@ export type DispatchInfo = {
   /** "Pedido #12" o "Folio 73A8" */
   title: string;
   businessName: string;
+  /** Dirección del negocio (Configuración): el repartidor ve dónde recoger */
+  businessAddress?: string;
   customer: { name: string; phone: string; address: string; reference?: string; mapsUrl?: string };
   lines: { quantity: number; name: string; detail?: string }[];
   total: number;
@@ -46,6 +48,21 @@ export type DispatchInfo = {
 };
 
 const money = (n: number) => `$${Number(n || 0).toFixed(2)}`;
+
+/** Búsqueda de Google Maps de una dirección (con el nombre del negocio, para que caiga en su pin) */
+export const mapsSearch = (...parts: string[]) => {
+  const q = parts.map((p) => p.trim()).filter(Boolean).join(", ");
+  return q ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}` : "";
+};
+
+/** Dónde se entrega: la ubicación que mandó el cliente o la búsqueda de su dirección */
+export const deliveryMapsUrl = (c: DispatchInfo["customer"]) => {
+  const address = (c.address || "").trim();
+  if (c.mapsUrl) return c.mapsUrl;
+  // A veces la dirección ya es la liga de Google Maps que mandó el cliente
+  if (/^https?:\/\/\S+$/i.test(address)) return address;
+  return address ? mapsSearch(address) : "";
+};
 
 export function driverMessage(info: DispatchInfo) {
   const p = info.payment;
@@ -60,12 +77,14 @@ export function driverMessage(info: DispatchInfo) {
     `Total: *${money(info.total)}*`,
     pay,
     "",
+    // Algunos repartidores no saben dónde recoger
+    ...(info.businessAddress?.trim() ? [`🏪 *Ubicación del negocio (${info.businessName}):*`, mapsSearch(info.businessName, info.businessAddress), ""] : []),
     `👤 ${info.customer.name}${info.customer.phone ? ` · 📱 ${info.customer.phone}` : ""}`,
     `🏠 ${info.customer.address || "Sin dirección"}${info.customer.reference ? ` (${info.customer.reference})` : ""}`,
     info.customer.mapsUrl ? `📍 ${info.customer.mapsUrl}` : "",
     info.note ? `📝 ${info.note}` : "",
     // WhatsApp pinta las ligas de azul: el repartidor solo le pica al entregar
-    ...(info.deliveredUrl ? ["", "✅ *Avisar entregado:*", info.deliveredUrl] : []),
+    ...(info.deliveredUrl ? ["", "✅ *Avisar entregado* (solo al entregar):", info.deliveredUrl] : []),
   ]
     .filter((l, i, all) => l !== "" || (i > 0 && all[i - 1] !== ""))
     .join("\n")

@@ -675,6 +675,7 @@ CREATE TABLE IF NOT EXISTS bpos_delivery_links (
   method TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   delivered_at TEXT,
+  dest TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (code)
 );
 

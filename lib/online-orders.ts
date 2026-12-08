@@ -715,6 +715,7 @@ export function onlineDispatchInfo(order: OnlineOrder): DispatchInfo {
   return {
     title: `Folio ${order.folio}`,
     businessName: getBusinessSettings().businessName,
+    businessAddress: getBusinessSettings().address,
     customer: { name: c.name, phone: c.phone, address: c.address, reference: c.reference, mapsUrl: mapsLink(c.location) || undefined },
     lines: d.lines.map((l) => ({ quantity: l.quantity, name: l.name, detail: [l.summary, l.comment].filter(Boolean).join(" · ") || undefined })),
     total: d.total,

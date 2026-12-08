@@ -12,7 +12,7 @@
 import { aiFetch } from "@/lib/ai/client";
 import { getDigitalMenu } from "@/lib/digital-menu";
 import { PUSH_SERVER } from "@/lib/push/rules";
-import type { DispatchInfo, Driver } from "@/lib/drivers";
+import { deliveryMapsUrl, type DispatchInfo, type Driver } from "@/lib/drivers";
 
 const QUEUE_KEY = "bpos_delivered_queue";
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -28,6 +28,8 @@ export type DeliveredLink = {
   amount: number;
   collect: boolean;
   method: string;
+  /** Google Maps de la entrega (botón "Ver ubicación de entrega" de la página) */
+  dest?: string;
 };
 
 export type DeliveredNotice = DeliveredLink & { deliveredAt: string };
@@ -96,6 +98,7 @@ export function withDeliveredLink(info: DispatchInfo, opts: { saleId?: number | 
       amount: p.paid ? 0 : Number(p.amount) || 0,
       collect: !p.paid,
       method: p.method || "",
+      dest: deliveryMapsUrl(info.customer),
     };
     localStorage.setItem(QUEUE_KEY, JSON.stringify([...queue(), link]));
     void flushDelivered().catch(() => undefined);

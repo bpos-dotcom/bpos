@@ -19,7 +19,7 @@ async function main() {
   const bot = await import("../lib/wa/bot");
   const send = await import("../lib/wa/send");
   const { deliveredCode } = await import("../lib/delivered");
-  const { driverMessage } = await import("../lib/drivers");
+  const { driverMessage, deliveryMapsUrl } = await import("../lib/drivers");
   const { mergeWaContacts } = await import("../lib/customers");
 
   // ---------------------------------------------------------------- reglas sin nube
@@ -235,7 +235,12 @@ async function main() {
   check("código de entregado: folio + 6 letras", /^[0-9a-z]{1,8}-[a-z0-9]{6}$/.test(code) && code.startsWith("000026-"), code);
   check("dos códigos del mismo folio no se repiten", deliveredCode("26") !== deliveredCode("26"));
   const msg = driverMessage({ title: "Pedido #26", businessName: "Burger", customer: { name: "Martín", phone: "5512345678", address: "Calle 5" }, lines: [{ quantity: 1, name: "Hamburguesa" }], total: 100, payment: { paid: false, method: "Efectivo", amount: 100 }, deliveredUrl: "https://www.bpos.com.mx/entregado/burger/26-abcdef" });
-  check("el mensaje al repartidor termina con la liga", msg.endsWith("✅ *Avisar entregado:*\nhttps://www.bpos.com.mx/entregado/burger/26-abcdef"));
+  check("el mensaje al repartidor termina con la liga", msg.endsWith("✅ *Avisar entregado* (solo al entregar):\nhttps://www.bpos.com.mx/entregado/burger/26-abcdef"));
+  const withShop = driverMessage({ title: "Pedido #26", businessName: "Burger Planet", businessAddress: "Madero 364, Lerdo", customer: { name: "Martín", phone: "", address: "https://maps.app.goo.gl/abc" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } });
+  check("lleva la ubicación del negocio antes del cliente", withShop.includes("🏪 *Ubicación del negocio (Burger Planet):*\nhttps://www.google.com/maps/search/?api=1&query=Burger%20Planet%2C%20Madero%20364%2C%20Lerdo") && withShop.indexOf("🏪") < withShop.indexOf("👤"));
+  check("sin dirección del negocio no la pone", !msg.includes("Ubicación del negocio"));
+  check("ubicación de entrega: la liga que mandó el cliente", deliveryMapsUrl({ name: "", phone: "", address: "https://maps.app.goo.gl/abc" }) === "https://maps.app.goo.gl/abc");
+  check("ubicación de entrega: búsqueda de la dirección", deliveryMapsUrl({ name: "", phone: "", address: "Calle 5, Lerdo" }).startsWith("https://www.google.com/maps/search/?api=1&query=Calle%205"));
   check("sin liga no cambia", !driverMessage({ title: "P", businessName: "B", customer: { name: "", phone: "", address: "" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } }).includes("Avisar entregado"));
 
   // ---------------------------------------------------------------- Clientes
