@@ -1,57 +1,35 @@
 /**
  * Página de inicio de Burger Planet: burgerplanet.com.mx (la raíz del dominio
- * muestra esta página; cualquier otra ruta, como el /Landing-Page/ de los QR
- * impresos, sigue llevando al menú digital). Ver lib/domain-redirects.ts.
+ * muestra esta página; /nosotros la de Nosotros; cualquier otra ruta, como el
+ * /Landing-Page/ de los QR impresos, sigue llevando al menú digital). Ver
+ * lib/domain-redirects.ts.
  *
- * Productos, fotos, precios, horario y ligas de DiDi/Uber salen en vivo del
- * menú digital (bpos_menu_public), así que si cambian en B-POS, cambian aquí.
- * Los personajes viven en public/sitio/burger-planet/.
+ * Todo lo que cambia (productos, fotos, precios, promociones diarias, horario,
+ * ligas de DiDi/Uber y el Club BP) sale en vivo del menú digital y del club en
+ * B-POS: si el dueño lo cambia allá, cambia aquí. Los textos vienen del
+ * documento de identidad aprobado. Personajes en public/sitio/burger-planet/.
  */
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
-import { createClient } from "@supabase/supabase-js";
-import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/client";
-import { normalizeDigitalMenu, publicHoursLabel, type DigitalMenuSettings } from "@/lib/digital-menu";
+import { isSoldOut, publicHoursLabel } from "@/lib/digital-menu";
+import {
+  ADDRESS, ASSETS, CLUB_URL, EMAIL, FACEBOOK, ICONS, INSTAGRAM, MAPS_QUERY, MENU_URL, WA_ORDER, WHATSAPP_LABEL,
+  SectionTitle, SiteFooter, SiteHeader, WhatsappIcon, loadClub, loadMenu, price, siteLinks, wa, type Club, type Product,
+} from "./shared";
 
 export const dynamic = "force-dynamic";
 
 const poppins = Poppins({ subsets: ["latin"], weight: ["400", "600", "800"], style: ["normal", "italic"] });
 
-const SLUG = "burger-planet";
-const MENU_URL = `https://www.bpos.com.mx/m/${SLUG}`;
-const ASSETS = "/sitio/burger-planet";
-const WHATSAPP = "525631820373";
-const WHATSAPP_LABEL = "56 3182 0373";
-const EMAIL = "contacto@burgerplanet.com.mx";
-const INSTAGRAM = "https://www.instagram.com/burgerplanet_mx/";
-const ADDRESS = ["Prol. Francisco I. Madero 364 Nte.", "Col. Niños Héroes, Lerdo, Durango", "C.P. 35158"];
-const MAPS_QUERY = "Prol. Francisco I. Madero 364 Nte, Niños Héroes, 35158 Lerdo, Durango";
-const OWNER = "Tomas Gerardo Chavarria Coronado";
-
 export const metadata: Metadata = {
-  title: "Burger Planet · Hamburguesas, boneless y alitas en Lerdo, Durango",
+  title: "Burger Planet · Hamburguesas que se disfrutan en serio · Lerdo, Durango",
   description:
-    "Burger Planet: hamburguesas, boneless, alitas, papas y más en Lerdo, Durango. Pide por WhatsApp, DiDi Food, Uber Eats o en línea.",
-  icons: { icon: `${ASSETS}/logo.png`, apple: `${ASSETS}/logo.png` },
+    "Recetas originales, ingredientes de calidad y combinaciones inspiradas en sabores del mundo. Hamburguesas, boneless, alitas y más en Lerdo, Durango. Pide por WhatsApp, DiDi Food, Uber Eats o en línea.",
+  icons: ICONS,
   // Verificación del dominio en Meta (portafolio Burger Planet)
   other: { "facebook-domain-verification": "6whlgxujxhw2qq9636gsjh30n147o4" },
-  openGraph: { title: "Burger Planet", description: "Hamburguesas que se disfrutan en serio. Lerdo, Durango.", images: [`${ASSETS}/newyork-calle.webp`] },
+  openGraph: { title: "Burger Planet", description: "Hamburguesas que se disfrutan en serio. Calidad en cada detalle, sabor al alcance de todos.", images: [`${ASSETS}/newyork-calle.webp`] },
 };
-
-type Product = { id: number | string; name: string; category?: string; price: number | string; image?: string; description?: string | null };
-type MenuData = { business: { name: string; logo: string }; menu: DigitalMenuSettings; products: Product[]; top: { id: number | string; qty: number }[] };
-
-async function loadMenu(): Promise<MenuData | null> {
-  try {
-    const db = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data } = await db.rpc("bpos_menu_public", { p_slug: SLUG });
-    if (!data) return null;
-    const r = data as MenuData;
-    return { ...r, menu: normalizeDigitalMenu(r.menu), products: r.products || [], top: r.top || [] };
-  } catch {
-    return null;
-  }
-}
 
 /** Las especialidades, cada una con su personaje */
 const SPECIALS: { name: string; title: string; character: string; tilt: string }[] = [
@@ -70,22 +48,19 @@ const CATEGORIES: { category: string; label: string; prefer?: string }[] = [
   { category: "Boneless", label: "Boneless", prefer: "Boneless Orden Individual" },
   { category: "Alitas", label: "Alitas", prefer: "Alitas Individuales" },
   { category: "Papas fritas", label: "Papas", prefer: "Papas Fritas Doble" },
-  { category: "Otras Delicias", label: "Antojos", prefer: "Aros de Cebolla" },
+  { category: "Otras Delicias", label: "Complementos", prefer: "Aros de Cebolla" },
   { category: "Combos", label: "Combos", prefer: "Combo Clasico BP" },
   { category: "Bebidas", label: "Bebidas", prefer: "Coca-Cola 600ml" },
   { category: "Postres", label: "Postres", prefer: "Cheesecake" },
 ];
 
-const price = (n: number | string) => {
-  const v = Number(n);
-  return `$${Number.isInteger(v) ? v : v.toFixed(2)}`;
-};
-
-const wa = (text: string) => `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}`;
+/** Categoría del menú digital que se muestra como "Promociones" */
+const PROMO_CATEGORY = "Promociones Diarias";
 
 export default async function BurgerPlanetHome() {
-  const data = await loadMenu();
-  const products = (data?.products || []).filter((p) => Number(p.price) > 0);
+  const [data, club, links] = await Promise.all([loadMenu(), loadClub(), siteLinks()]);
+  const hidden = new Set((data?.menu.hidden || []).map(String));
+  const products = (data?.products || []).filter((p) => Number(p.price) > 0 && !hidden.has(String(p.id)));
   const byName = (name: string) => products.find((p) => p.name === name);
   const channels = data?.menu.design.channels;
   const didi = channels?.didi?.on && channels.didi.url ? channels.didi.url : "";
@@ -101,46 +76,20 @@ export default async function BurgerPlanetHome() {
 
   const specials = SPECIALS.map((s) => ({ ...s, product: byName(s.name) })).filter((s) => s.product);
 
-  const topIds = new Set((data?.top || []).map((t) => String(t.id)));
+  const promos = products
+    .filter((p) => p.category === PROMO_CATEGORY)
+    .map((p) => ({ ...p, soldOut: data ? isSoldOut(data.menu, Number(p.id)) : false }));
+
   const favorites = (data?.top || [])
     .map((t) => products.find((p) => String(p.id) === String(t.id)))
-    .filter((p): p is Product => Boolean(p?.image) && p!.category !== "Promociones Diarias")
+    .filter((p): p is Product => Boolean(p?.image) && p!.category !== PROMO_CATEGORY)
     .slice(0, 4);
+
+  const channel = club?.links.whatsapp?.includes("whatsapp.com/channel") ? club.links.whatsapp : "";
 
   return (
     <div className={`${poppins.className} min-h-screen bg-[#fff6ec] text-zinc-900`} style={{ colorScheme: "light" }}>
-      {/* Barra de arriba */}
-      <header className="sticky top-0 z-40 px-3 pt-3">
-        <nav className="mx-auto flex max-w-6xl items-center gap-4 rounded-full bg-zinc-950 px-4 py-2 shadow-xl shadow-orange-900/20">
-          <a href="#inicio" className="flex shrink-0 items-center gap-2" aria-label="Burger Planet, inicio">
-            {/* eslint-disable-next-line @next/next/no-img-element -- logo del negocio */}
-            <img src={`${ASSETS}/logo.png`} alt="Burger Planet" className="h-10 w-auto" />
-          </a>
-          <div className="ml-auto hidden items-center gap-1 text-sm font-semibold text-white md:flex">
-            <a href="#inicio" className="rounded-full bg-orange-500 px-4 py-1.5">Inicio</a>
-            <a href={MENU_URL} className="rounded-full px-3 py-1.5 hover:bg-white/10">Menú</a>
-            <a href="#especialidades" className="rounded-full px-3 py-1.5 hover:bg-white/10">Especialidades</a>
-            <a href="#nosotros" className="rounded-full px-3 py-1.5 hover:bg-white/10">Nosotros</a>
-            <a href="#sucursal" className="rounded-full px-3 py-1.5 hover:bg-white/10">Sucursal</a>
-            <a href="#contacto" className="rounded-full px-3 py-1.5 hover:bg-white/10">Contacto</a>
-          </div>
-          <a href={MENU_URL} className="ml-auto whitespace-nowrap rounded-full bg-orange-500 px-4 py-2 text-sm font-extrabold text-white transition hover:bg-orange-400 md:ml-2">
-            Pedir 🛒
-          </a>
-          <details className="relative md:hidden">
-            <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-2xl text-white [&::-webkit-details-marker]:hidden" aria-label="Abrir menú">
-              ☰
-            </summary>
-            <div className="absolute right-0 mt-3 grid w-48 gap-1 rounded-2xl bg-zinc-950 p-2 text-sm font-semibold text-white shadow-xl">
-              <a href={MENU_URL} className="rounded-xl px-3 py-2 hover:bg-white/10">Menú</a>
-              <a href="#especialidades" className="rounded-xl px-3 py-2 hover:bg-white/10">Especialidades</a>
-              <a href="#nosotros" className="rounded-xl px-3 py-2 hover:bg-white/10">Nosotros</a>
-              <a href="#sucursal" className="rounded-xl px-3 py-2 hover:bg-white/10">Sucursal</a>
-              <a href="#contacto" className="rounded-xl px-3 py-2 hover:bg-white/10">Contacto</a>
-            </div>
-          </details>
-        </nav>
-      </header>
+      <SiteHeader links={links} active="inicio" />
 
       {/* Portada */}
       <section id="inicio" className="relative scroll-mt-24 overflow-hidden">
@@ -153,10 +102,11 @@ export default async function BurgerPlanetHome() {
               Hamburguesas que se <span className="text-orange-500 underline decoration-orange-300 decoration-4 underline-offset-8">disfrutan en serio</span>
             </h1>
             <p className="mt-5 max-w-md text-base text-zinc-700 md:text-lg">
-              Ingredientes reales, combinaciones únicas y un sabor que siempre te deja con ganas de más.
+              Recetas originales, ingredientes de calidad y combinaciones inspiradas en sabores del mundo.
             </p>
+            <p className="mt-2 max-w-md font-bold text-zinc-900">Mucho sabor. Grandes detalles. Una experiencia para todos.</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href={wa("¡Hola Burger Planet! Quiero hacer un pedido 🍔")} target="_blank" rel="noopener" className="flex items-center gap-2 rounded-2xl bg-green-600 px-5 py-3 text-white shadow-lg shadow-green-900/20 transition hover:-translate-y-0.5">
+              <a href={WA_ORDER} target="_blank" rel="noopener" className="flex items-center gap-2 rounded-2xl bg-green-600 px-5 py-3 text-white shadow-lg shadow-green-900/20 transition hover:-translate-y-0.5">
                 <WhatsappIcon />
                 <span className="leading-tight"><span className="block text-[11px] opacity-90">Pedir por</span><b>WhatsApp</b></span>
               </a>
@@ -172,9 +122,8 @@ export default async function BurgerPlanetHome() {
                 </a>
               )}
             </div>
-            <a href={MENU_URL} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-orange-600 hover:underline">
-              O pide en línea sin comisiones y recoge en tienda →
-            </a>
+            <DirectOrder />
+
           </div>
           <div className="relative mx-auto h-72 w-full max-w-lg sm:h-96 md:h-[440px]">
             <div
@@ -194,12 +143,12 @@ export default async function BurgerPlanetHome() {
       {/* Categorías */}
       {categories.length > 0 && (
         <section className="mx-auto max-w-6xl px-5">
-          <div className="grid grid-cols-4 gap-2 sm:gap-3 md:grid-cols-8">
+          <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-3 pt-1 md:mx-0 md:grid md:grid-cols-8 md:overflow-visible md:px-0">
             {categories.map((c) => (
-              <a key={c.category} href={MENU_URL} className="group rounded-2xl border border-orange-100 bg-white p-2 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+              <a key={c.category} href={MENU_URL} className="group w-28 shrink-0 rounded-2xl border border-orange-100 bg-white p-2 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md md:w-auto">
                 {/* eslint-disable-next-line @next/next/no-img-element -- foto del producto */}
                 <img src={c.image} alt="" loading="lazy" className="mx-auto aspect-square w-full object-contain transition group-hover:scale-105" />
-                <span className="block text-xs font-bold sm:text-sm">{c.label}</span>
+                <span className="block text-sm font-bold">{c.label}</span>
                 <span className="mx-auto mt-1 block h-1 w-6 rounded-full bg-orange-500" />
               </a>
             ))}
@@ -210,7 +159,11 @@ export default async function BurgerPlanetHome() {
       {/* Especialidades */}
       {specials.length > 0 && (
         <section id="especialidades" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
-          <SectionTitle title="Nuestras especialidades" text="Cada hamburguesa tiene su personalidad. ¿Cuál eres tú?" />
+          <SectionTitle
+            kicker="Especialidades"
+            title="Un mundo de sabores por descubrir"
+            text="Cada especialidad tiene su propia personalidad. Descubre nuestras combinaciones inspiradas en diferentes lugares del mundo y encuentra tu nueva favorita."
+          />
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {specials.map((s) => (
               <article key={s.name} className="group relative overflow-hidden rounded-3xl border border-orange-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
@@ -232,17 +185,44 @@ export default async function BurgerPlanetHome() {
             ))}
             <a href={MENU_URL} className="flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-orange-300 bg-orange-50 p-6 text-center font-extrabold text-orange-700 transition hover:bg-orange-100">
               <span className="text-4xl">🍔</span>
-              Ver el menú completo
-              <span className="text-sm font-semibold text-orange-600">Boneless, alitas, combos y más</span>
+              Ver especialidades
+              <span className="text-sm font-semibold text-orange-600">y todo el menú: boneless, alitas, combos y más</span>
             </a>
           </div>
+        </section>
+      )}
+
+      {/* Promociones: visor de "Promociones Diarias" del menú digital */}
+      {promos.length > 0 && (
+        <section id="promociones" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
+          <SectionTitle kicker="Promociones" title="Promociones del día" text="Aprovecha nuestras promociones vigentes. Se pueden pedir directo en nuestro menú en línea." />
+          <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {promos.map((p) => (
+              <a key={String(p.id)} href={MENU_URL} className={`relative flex flex-col rounded-3xl border border-orange-100 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md ${p.soldOut ? "opacity-60" : ""}`}>
+                <span className="absolute left-2 top-2 z-10 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">Promo</span>
+                {p.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- foto del producto
+                  <img src={p.image} alt={p.name} loading="lazy" className="mx-auto aspect-square w-full object-contain" />
+                ) : (
+                  <span className="flex aspect-square w-full items-center justify-center rounded-2xl bg-orange-50 text-5xl">🍔</span>
+                )}
+                <b className="mt-2 block text-sm leading-snug">{p.name}</b>
+                {p.description && <span className="mt-0.5 block text-xs text-zinc-500">{p.description}</span>}
+                <span className="mt-auto pt-1 text-lg font-extrabold text-orange-600">{price(p.price)}</span>
+                {p.soldOut && <span className="text-xs font-bold text-zinc-500">Agotado por hoy</span>}
+              </a>
+            ))}
+          </div>
+          <p className="mt-4 text-center">
+            <a href={MENU_URL} className="inline-block rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-orange-400">Pedir promociones →</a>
+          </p>
         </section>
       )}
 
       {/* Los más pedidos */}
       {favorites.length > 0 && (
         <section className="mx-auto max-w-6xl px-5 pt-16">
-          <SectionTitle title="Los más pedidos" text="Lo que más se llevan nuestros clientes." />
+          <SectionTitle title="Los más pedidos" text="Lo que más disfrutan nuestros clientes." />
           <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
             {favorites.map((p) => (
               <a key={String(p.id)} href={MENU_URL} className="rounded-3xl bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md">
@@ -250,15 +230,14 @@ export default async function BurgerPlanetHome() {
                 <img src={p.image} alt={p.name} loading="lazy" className="mx-auto aspect-[4/3] w-full object-contain" />
                 <b className="mt-1 block text-sm">{p.name}</b>
                 <span className="text-sm font-extrabold text-orange-600">{price(p.price)}</span>
-                {topIds.size > 0 && <span className="ml-1 text-xs">🔥</span>}
               </a>
             ))}
           </div>
         </section>
       )}
 
-      {/* Nuestra historia */}
-      <section id="nosotros" className="relative mt-16 scroll-mt-24 overflow-hidden bg-gradient-to-r from-orange-500 via-orange-500 to-orange-600 text-white">
+      {/* Nuestra historia (resumen) */}
+      <section id="historia" className="relative mt-16 scroll-mt-24 overflow-hidden bg-gradient-to-r from-orange-500 via-orange-500 to-orange-600 text-white">
         <div className="mx-auto grid max-w-6xl items-center gap-6 px-5 py-12 md:grid-cols-[0.8fr_1.2fr]">
           {/* eslint-disable-next-line @next/next/no-img-element -- personaje */}
           <img src={`${ASSETS}/hawaiana.webp`} alt="" loading="lazy" className="mx-auto w-64 -rotate-3 drop-shadow-2xl md:w-80" />
@@ -268,33 +247,19 @@ export default async function BurgerPlanetHome() {
             <p className="mt-3 max-w-xl text-white/90">
               Somos un concepto 100% mexicano, nacido en Lerdo, Durango, de la pasión por la buena comida, el servicio cercano y los antojos que se disfrutan en compañía.
             </p>
+            <a href={links.nosotros} className="mt-6 inline-block rounded-full bg-zinc-950 px-6 py-3 text-sm font-extrabold text-white transition hover:bg-zinc-800">
+              Conoce Burger Planet →
+            </a>
           </div>
         </div>
       </section>
 
-      {/* Pide donde quieras */}
-      <section className="mx-auto max-w-6xl px-5 pt-16">
-        <div className="relative grid items-center overflow-hidden rounded-[2rem] bg-zinc-950 text-white md:grid-cols-2">
-          {/* eslint-disable-next-line @next/next/no-img-element -- personaje */}
-          <img src={`${ASSETS}/newyork-calle.webp`} alt="" loading="lazy" className="h-72 w-full object-cover md:h-full" />
-          <div className="p-7 md:p-10">
-            <h2 className="text-3xl font-extrabold italic md:text-4xl">
-              Pide <span className="text-orange-400">donde quieras</span>
-            </h2>
-            <p className="mt-3 text-white/80">Por WhatsApp, en DiDi Food, en Uber Eats o directo en nuestro menú en línea. Tú escoges, nosotros cocinamos.</p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              <a href={wa("¡Hola Burger Planet! Quiero hacer un pedido 🍔")} target="_blank" rel="noopener" className="rounded-full bg-green-600 px-4 py-2 text-sm font-bold">WhatsApp</a>
-              {didi && <a href={didi} target="_blank" rel="noopener" className="rounded-full bg-orange-500 px-4 py-2 text-sm font-bold">DiDi Food</a>}
-              {uber && <a href={uber} target="_blank" rel="noopener" className="rounded-full bg-white px-4 py-2 text-sm font-bold text-zinc-950">Uber Eats</a>}
-              <a href={MENU_URL} className="rounded-full border border-white/40 px-4 py-2 text-sm font-bold">Menú en línea</a>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Club BP */}
+      {club && <ClubSection club={club} />}
 
-      {/* Sucursal */}
-      <section id="sucursal" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
-        <SectionTitle title="Nuestra sucursal" text="Visítanos y vive la experiencia Burger Planet." />
+      {/* Sucursales */}
+      <section id="sucursales" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
+        <SectionTitle kicker="Sucursales" title="Siempre es un gusto recibirte" text="Encuentra Burger Planet, conoce nuestra ubicación y ven a disfrutar tus especialidades favoritas." />
         <div className="mt-8 grid overflow-hidden rounded-3xl border border-orange-100 bg-white shadow-sm md:grid-cols-2">
           <iframe
             title="Mapa de Burger Planet Lerdo"
@@ -318,12 +283,13 @@ export default async function BurgerPlanetHome() {
                 <span className="text-zinc-700">{hours}</span>
               </p>
             )}
-            <div className="mt-6 flex flex-wrap gap-2">
-              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(MAPS_QUERY)}`} target="_blank" rel="noopener" className="rounded-full bg-orange-500 px-5 py-2.5 text-sm font-extrabold text-white hover:bg-orange-400">
+            <p className="mt-4 font-bold text-orange-700">Aquí siempre hay un lugar para ti.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(MAPS_QUERY)}`} target="_blank" rel="noopener" className="rounded-full bg-orange-500 px-5 py-3 text-sm font-extrabold text-white hover:bg-orange-400">
                 Cómo llegar →
               </a>
-              <a href={MENU_URL} className="rounded-full border border-orange-300 px-5 py-2.5 text-sm font-extrabold text-orange-700 hover:bg-orange-50">
-                Pedir para recoger
+              <a href={MENU_URL} className="rounded-full border border-orange-300 px-5 py-3 text-sm font-extrabold text-orange-700 hover:bg-orange-50">
+                Pedir en línea
               </a>
             </div>
           </div>
@@ -332,8 +298,8 @@ export default async function BurgerPlanetHome() {
 
       {/* Contacto */}
       <section id="contacto" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-16">
-        <div className="grid gap-4 rounded-3xl bg-white p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-          <h2 className="text-3xl font-extrabold italic sm:col-span-2 lg:col-span-4">Contacto</h2>
+        <div className="grid gap-4 rounded-3xl bg-white p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
+          <h2 className="text-3xl font-extrabold italic sm:col-span-2 lg:col-span-3">Contacto</h2>
           <a href={wa("¡Hola Burger Planet!")} target="_blank" rel="noopener" className="flex items-start gap-3 rounded-2xl p-2 hover:bg-orange-50">
             <span className="mt-0.5 text-green-600"><WhatsappIcon /></span>
             <span><b className="block">WhatsApp</b><span className="text-zinc-700">{WHATSAPP_LABEL}</span><span className="block text-xs text-zinc-500">Solo mensajes</span></span>
@@ -342,55 +308,112 @@ export default async function BurgerPlanetHome() {
             <span className="text-2xl">✉️</span>
             <span><b className="block">Correo</b><span className="break-all text-zinc-700">{EMAIL}</span></span>
           </a>
-          <a href={INSTAGRAM} target="_blank" rel="noopener" className="flex items-start gap-3 rounded-2xl p-2 hover:bg-orange-50">
-            <span className="text-2xl">📸</span>
-            <span><b className="block">Instagram</b><span className="text-zinc-700">@burgerplanet_mx</span></span>
-          </a>
           <div className="flex items-start gap-3 p-2">
             <span className="text-2xl">🕒</span>
             <span><b className="block">Horario</b><span className="text-sm text-zinc-700">{hours || "Consulta nuestro menú en línea"}</span></span>
           </div>
+          <a href={FACEBOOK} target="_blank" rel="noopener" className="flex items-start gap-3 rounded-2xl p-2 hover:bg-orange-50">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1877f2] text-sm font-black text-white">f</span>
+            <span><b className="block">Facebook</b><span className="text-zinc-700">Burger Planet</span></span>
+          </a>
+          <a href={INSTAGRAM} target="_blank" rel="noopener" className="flex items-start gap-3 rounded-2xl p-2 hover:bg-orange-50">
+            <span className="text-2xl">📸</span>
+            <span><b className="block">Instagram</b><span className="text-zinc-700">@burgerplanet_mx</span></span>
+          </a>
+          {channel && (
+            <a href={channel} target="_blank" rel="noopener" className="flex items-start gap-3 rounded-2xl p-2 hover:bg-orange-50">
+              <span className="text-2xl">📣</span>
+              <span><b className="block">Canal de WhatsApp</b><span className="text-zinc-700">Entérate de promos y rifas</span></span>
+            </a>
+          )}
         </div>
       </section>
 
-      {/* Pie */}
-      <footer className="bg-zinc-950 text-white">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-5 py-8 text-center md:flex-row md:text-left">
-          {/* eslint-disable-next-line @next/next/no-img-element -- logo del negocio */}
-          <img src={`${ASSETS}/logo.png`} alt="Burger Planet" className="h-12 w-auto" />
-          <div className="text-xs text-white/70 md:ml-4">
-            <p>© {new Date().getFullYear()} Burger Planet. Todos los derechos reservados.</p>
-            <p>{ADDRESS.join(", ")}</p>
-            <p>Burger Planet es un negocio de {OWNER}.</p>
+      <SiteFooter links={links} />
+    </div>
+  );
+}
+
+/** Pedido directo en el menú digital: a domicilio o para recoger, sin comisiones de apps */
+function DirectOrder() {
+  return (
+    <a href={MENU_URL} className="group mt-4 flex max-w-xl items-center gap-3 rounded-2xl border-2 border-orange-400 bg-white p-3 pr-4 shadow-md transition hover:-translate-y-0.5 hover:border-orange-500">
+      {/* eslint-disable-next-line @next/next/no-img-element -- logo del negocio */}
+      <img src={`${ASSETS}/logo.png`} alt="" className="h-12 w-12 shrink-0 rounded-xl bg-zinc-950 object-contain p-1" />
+      <span className="min-w-0 flex-1 leading-snug">
+        <b className="block text-base text-zinc-900">Pide directo a Burger Planet</b>
+        <span className="block text-sm text-zinc-700">En nuestro menú digital: 🛵 a domicilio o 🏪 para recoger</span>
+        <span className="mt-1 inline-block rounded-full bg-green-100 px-2 py-0.5 text-xs font-extrabold text-green-800">💰 Mejor precio: sin comisiones de DiDi ni Uber</span>
+      </span>
+      <span className="shrink-0 text-2xl font-black text-orange-500 transition group-hover:translate-x-1">→</span>
+    </a>
+  );
+}
+
+/** Club BP: beneficios + cómo funciona, con lo configurado en B-POS (en vivo) */
+function ClubSection({ club }: { club: Club }) {
+  const goal = Math.min(Math.max(club.stampsGoal || 0, 0), 12);
+  const benefits = [
+    { icon: "💸", title: "Mejores precios", text: "Precios y descuentos especiales solo para socios." },
+    { icon: "🎁", title: "Productos gratis", text: club.kind === "sellos" && club.stampReward ? `Llena tu tarjeta de sellos y llévate: ${club.stampReward.toLowerCase()}.` : "Junta y canjea por productos gratis." },
+    { icon: "🔥", title: "Promociones exclusivas", text: "Promos pensadas solo para los miembros del club." },
+    { icon: "🎟️", title: "Rifas y sorpresas", text: "De vez en cuando hacemos rifas para nuestros socios." },
+  ];
+  return (
+    <section id="club" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
+      <div className="relative overflow-hidden rounded-[2rem] bg-zinc-950 text-white">
+        <div className="grid items-center gap-6 p-7 md:grid-cols-[1.3fr_0.7fr] md:p-10">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-orange-400">Club BP</p>
+            <h2 className="mt-1 text-3xl font-extrabold italic md:text-4xl">Ser parte de Burger Planet tiene sus beneficios.</h2>
+            <p className="mt-3 max-w-xl text-white/80">
+              Únete al Club BP y disfruta de recompensas y promociones especiales pensadas para agradecer tu preferencia.
+            </p>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              {benefits.map((b) => (
+                <div key={b.title} className="flex gap-3 rounded-2xl bg-white/5 p-3">
+                  <span className="text-2xl">{b.icon}</span>
+                  <span><b className="block">{b.title}</b><span className="text-sm text-white/70">{b.text}</span></span>
+                </div>
+              ))}
+            </div>
+
+            {/* Cómo funciona (tal cual está en B-POS) */}
+            <div className="mt-6 rounded-2xl border border-orange-400/40 bg-orange-500/10 p-4">
+              <b className="text-orange-300">¿Cómo funciona?</b>
+              {club.how && <p className="mt-1 text-white/90">{club.how}</p>}
+              {club.kind === "sellos" && goal > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={`${goal} sellos para tu premio`}>
+                  {Array.from({ length: goal }, (_, i) => (
+                    <span key={i} className={`flex h-9 w-9 items-center justify-center rounded-full border-2 text-sm font-extrabold ${i === goal - 1 ? "border-orange-400 bg-orange-500 text-white" : "border-white/40 text-white/70"}`}>
+                      {i === goal - 1 ? "🍔" : i + 1}
+                    </span>
+                  ))}
+                  {club.stampReward && <span className="ml-1 text-sm font-bold text-orange-300">= {club.stampReward}</span>}
+                </div>
+              )}
+              {club.kind !== "sellos" && club.rewards.length > 0 && (
+                <ul className="mt-2 grid gap-1 text-sm text-white/90">
+                  {club.rewards.map((r) => (
+                    <li key={r.name}>⭐ <b>{r.points} {club.kind === "puntos" ? "puntos" : "pesos"}</b> → {r.name}</li>
+                  ))}
+                </ul>
+              )}
+              {club.welcome && <p className="mt-3 text-sm">🎉 <b>Regalo de bienvenida:</b> {club.welcome}</p>}
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <a href={CLUB_URL} className="rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white transition hover:bg-orange-400">
+                Únete al Club BP →
+              </a>
+              <span className="text-sm font-semibold text-white/70">Porque nuestros clientes son parte de nuestra familia.</span>
+            </div>
           </div>
-          <div className="flex gap-3 text-sm font-semibold md:ml-auto">
-            <a href={MENU_URL} className="hover:text-orange-400">Menú</a>
-            <a href="#sucursal" className="hover:text-orange-400">Sucursal</a>
-            <a href="#contacto" className="hover:text-orange-400">Contacto</a>
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element -- personaje */}
+          <img src={`${ASSETS}/mexicana.webp`} alt="" loading="lazy" className="mx-auto hidden w-64 rotate-3 drop-shadow-2xl md:block" />
         </div>
-      </footer>
-    </div>
-  );
-}
-
-function SectionTitle({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="text-center">
-      <h2 className="flex items-center justify-center gap-3 text-3xl font-extrabold italic md:text-4xl">
-        <span className="hidden h-1.5 w-10 rounded-full bg-orange-500 sm:block" />
-        {title}
-        <span className="hidden h-1.5 w-10 rounded-full bg-orange-500 sm:block" />
-      </h2>
-      <p className="mt-2 text-zinc-600">{text}</p>
-    </div>
-  );
-}
-
-function WhatsappIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="h-7 w-7" fill="currentColor" aria-hidden>
-      <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3Z" />
-    </svg>
+      </div>
+    </section>
   );
 }

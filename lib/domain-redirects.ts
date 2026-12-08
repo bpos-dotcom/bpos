@@ -22,14 +22,18 @@ export function parseDomainRedirects(raw: string | undefined) {
 
 /**
  * Dominios con página de inicio propia: la raíz muestra esa página (sin
- * cambiar la barra de direcciones) y cualquier otra ruta sigue al menú.
+ * cambiar la barra de direcciones), sus subpáginas (ej. /nosotros) muestran
+ * las suyas y cualquier otra ruta sigue al menú.
  */
 export const DOMAIN_HOMES: Record<string, string> = {
   "burgerplanet.com.mx": "/sitio/burger-planet",
 };
 
-/** Archivos que la página de inicio necesita y no deben mandarse al menú */
-const HOME_ASSETS = "_next/|sitio/|favicon";
+/** Subpáginas del sitio propio (burgerplanet.com.mx/nosotros → /sitio/burger-planet/nosotros) */
+const HOME_PAGES = ["nosotros"];
+
+/** Archivos y páginas del sitio propio que no deben mandarse al menú */
+const HOME_ASSETS = `_next/|sitio/|favicon|(?:${HOME_PAGES.join("|")})/?$`;
 
 export function domainRedirects(raw: string | undefined) {
   return parseDomainRedirects(raw).flatMap(({ host, path }) =>
@@ -48,6 +52,12 @@ export function domainRedirects(raw: string | undefined) {
 /** La raíz de los dominios con página de inicio muestra esa página */
 export function domainHomeRewrites() {
   return Object.entries(DOMAIN_HOMES).flatMap(([host, page]) =>
-    [host, `www.${host}`].map((value) => ({ source: "/", has: [{ type: "host" as const, value }], destination: page }))
+    [host, `www.${host}`].flatMap((value) => {
+      const has = [{ type: "host" as const, value }];
+      return [
+        { source: "/", has, destination: page },
+        ...HOME_PAGES.map((sub) => ({ source: `/${sub}`, has, destination: `${page}/${sub}` })),
+      ];
+    })
   );
 }
