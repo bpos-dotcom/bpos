@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { execSync } from "node:child_process";
-import { domainRedirects } from "./lib/domain-redirects";
+import { domainHomeRewrites, domainRedirects } from "./lib/domain-redirects";
 
 // Publicación que está corriendo (las pantallas abiertas la comparan para avisar
 // que hay versión nueva). Vercel y Cloudflare la dan; si no, se lee de git.
@@ -40,6 +40,11 @@ const nextConfig: NextConfig = {
   // Dominios propios de los negocios (sus QR y volantes) → su página en B-POS.
   // Variable DOMAIN_REDIRECTS en Vercel: "midominio.com.mx=/m/mi-liga,otro.mx=/fidelidad/otra"
   // (con o sin www; cualquier ruta del dominio cae ahí).
+  // La raíz de un dominio con página de inicio propia (ej. burgerplanet.com.mx)
+  // muestra esa página sin cambiar la dirección; lo demás sigue al menú.
+  async rewrites() {
+    return { beforeFiles: domainHomeRewrites(), afterFiles: [], fallback: [] };
+  },
   async redirects() {
     const oldHost = [{ type: "host" as const, value: "bpos-alpha.vercel.app" }];
     return [
