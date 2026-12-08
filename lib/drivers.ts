@@ -80,7 +80,7 @@ export function driverMessage(info: DispatchInfo) {
     // Algunos repartidores no saben dónde recoger
     ...(info.businessAddress?.trim() ? [`🏪 *Ubicación del negocio (${info.businessName}):*`, mapsSearch(info.businessName, info.businessAddress), ""] : []),
     `👤 ${info.customer.name}${info.customer.phone ? ` · 📱 ${info.customer.phone}` : ""}`,
-    `🏠 ${info.customer.address || "Sin dirección"}${info.customer.reference ? ` (${info.customer.reference})` : ""}`,
+    `🏠 *(Ubicación del cliente):* ${info.customer.address || "Sin dirección"}${info.customer.reference ? ` (${info.customer.reference})` : ""}`,
     info.customer.mapsUrl ? `📍 ${info.customer.mapsUrl}` : "",
     info.note ? `📝 ${info.note}` : "",
     // WhatsApp pinta las ligas de azul: el repartidor solo le pica al entregar
@@ -89,6 +89,34 @@ export function driverMessage(info: DispatchInfo) {
     .filter((l, i, all) => l !== "" || (i > 0 && all[i - 1] !== ""))
     .join("\n")
     .trim();
+}
+
+type DispatchItem = { quantity: number; name: string; comment?: string; parts?: { name: string }[]; modifiers?: { name: string; extra?: unknown }[] };
+
+/** Renglones del pedido para el repartidor (con sus partes, opciones y comentario) */
+export const dispatchLines = (items: DispatchItem[]) =>
+  items.map((i) => ({
+    quantity: i.quantity,
+    name: i.name,
+    detail: [...(i.parts || []).map((p) => p.name), ...(i.modifiers || []).filter((m) => !m.extra).map((m) => m.name), i.comment].filter(Boolean).join(" · ") || undefined,
+  }));
+
+/** Pedido ya guardado (Historial) → datos para reenviarlo al repartidor */
+export function savedOrderDispatchInfo(
+  order: { items: DispatchItem[]; total: number; pendingPayment?: boolean; details: { customerName?: string; customerPhone?: string; customerAddress?: string; paymentMethod?: string } },
+  opts: { folio: string; businessName: string; businessAddress: string },
+): DispatchInfo {
+  const d = order.details;
+  const method = d.paymentMethod || "Efectivo";
+  return {
+    title: `Pedido #${opts.folio}`,
+    businessName: opts.businessName,
+    businessAddress: opts.businessAddress,
+    customer: { name: d.customerName || "", phone: d.customerPhone || "", address: d.customerAddress || "" },
+    lines: dispatchLines(order.items || []),
+    total: order.total,
+    payment: order.pendingPayment ? { paid: false, method, amount: order.total } : { paid: true, method },
+  };
 }
 
 /** Liga de WhatsApp al repartidor con el mensaje listo ("" si su número no es válido). */

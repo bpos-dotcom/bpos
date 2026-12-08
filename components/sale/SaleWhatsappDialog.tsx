@@ -1,13 +1,16 @@
 "use client";
 /**
- * Ventanita del botón WhatsApp de un pedido: elige qué mandarle al cliente
+ * Ventanita del botón WhatsApp de un pedido: si es a domicilio, arriba va
+ * "Reenviar al repartidor" (DispatchModal); luego qué mandarle al cliente
  * (ticket, listo/en camino, entregado, club, menú o mensaje libre). Si el
  * pedido no tiene WhatsApp, aquí mismo se escribe y se guarda en el pedido.
  * Ver lib/sale-whatsapp.ts.
  */
 import { useEffect, useState } from "react";
 import type { SavedOrder } from "@/components/OrderHistoryPanel";
+import { DispatchModal } from "@/components/delivery/DispatchModal";
 import { getBusinessSettings } from "@/lib/business-settings";
+import { savedOrderDispatchInfo } from "@/lib/drivers";
 import { getDigitalMenu, whatsappNumber } from "@/lib/digital-menu";
 import { getLoyalty, welcomeLabel } from "@/lib/loyalty";
 import { findMembers } from "@/lib/loyalty-pos";
@@ -33,6 +36,7 @@ export function SaleWhatsappDialog({ order: initial, onClose }: { order: Order; 
   const [order, setOrder] = useState<Order>(initial);
   const [typed, setTyped] = useState("");
   const [warn, setWarn] = useState("");
+  const [dispatching, setDispatching] = useState(false);
   const phone = whatsappNumber(order.details.customerPhone || "");
   // ¿Es del club? null mientras no se sabe (o sin internet): entonces no se ofrece invitarlo
   const [member, setMember] = useState<boolean | null>(order.clubAccountId ? true : null);
@@ -86,6 +90,12 @@ export function SaleWhatsappDialog({ order: initial, onClose }: { order: Order; 
   }
 
   const options = saleWhatsappOptions(order, ctx);
+  const isDelivery = order.details.orderType === "Domicilio";
+  if (dispatching) {
+    const business = getBusinessSettings();
+    const info = savedOrderDispatchInfo(order, { folio: ctx.folio, businessName: business.businessName, businessAddress: business.address });
+    return <DispatchModal info={info} saleId={order.id} onClose={() => setDispatching(false)} />;
+  }
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
       <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-700 bg-zinc-950 p-6" onClick={(e) => e.stopPropagation()}>
@@ -102,6 +112,16 @@ export function SaleWhatsappDialog({ order: initial, onClose }: { order: Order; 
             ✕
           </button>
         </div>
+
+        {isDelivery && (
+          <button
+            onClick={() => setDispatching(true)}
+            title="Elige repartidor y se le manda el pedido con la ubicación del negocio y del cliente"
+            className="mt-5 flex w-full items-center gap-3 rounded-2xl bg-orange-500 px-4 py-3 text-left font-black text-black hover:bg-orange-400"
+          >
+            🛵 Reenviar al repartidor
+          </button>
+        )}
 
         {!phone ? (
           <div className="mt-5 space-y-3">

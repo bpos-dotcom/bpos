@@ -19,7 +19,7 @@ async function main() {
   const bot = await import("../lib/wa/bot");
   const send = await import("../lib/wa/send");
   const { deliveredCode } = await import("../lib/delivered");
-  const { driverMessage, deliveryMapsUrl } = await import("../lib/drivers");
+  const { driverMessage, deliveryMapsUrl, savedOrderDispatchInfo } = await import("../lib/drivers");
   const { mergeWaContacts } = await import("../lib/customers");
 
   // ---------------------------------------------------------------- reglas sin nube
@@ -239,6 +239,9 @@ async function main() {
   const withShop = driverMessage({ title: "Pedido #26", businessName: "Burger Planet", businessAddress: "Madero 364, Lerdo", customer: { name: "Martín", phone: "", address: "https://maps.app.goo.gl/abc" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } });
   check("lleva la ubicación del negocio antes del cliente", withShop.includes("🏪 *Ubicación del negocio (Burger Planet):*\nhttps://www.google.com/maps/search/?api=1&query=Burger%20Planet%2C%20Madero%20364%2C%20Lerdo") && withShop.indexOf("🏪") < withShop.indexOf("👤"));
   check("sin dirección del negocio no la pone", !msg.includes("Ubicación del negocio"));
+  check("la casita dice que es la ubicación del cliente", msg.includes("🏠 *(Ubicación del cliente):* Calle 5"));
+  const fromHistory = driverMessage(savedOrderDispatchInfo({ items: [{ quantity: 1, name: "Combon", modifiers: [{ name: "Mango" }, { name: "Queso", extra: 15 }], comment: "bañado" }], total: 350, pendingPayment: true, details: { customerName: "Jorge", customerPhone: "6181544610", customerAddress: "Calle 5", paymentMethod: "Efectivo" } }, { folio: "000003", businessName: "Burger Planet", businessAddress: "Madero 364" }));
+  check("reenviar desde historial: mismo formato y cobra lo pendiente", fromHistory.startsWith("🛵 *Pedido #000003 · Burger Planet*") && fromHistory.includes("• 1 × Combon (Mango · bañado)") && fromHistory.includes("COBRAR $350.00* en efectivo") && fromHistory.includes("Ubicación del negocio") && fromHistory.includes("(Ubicación del cliente)"), fromHistory);
   check("ubicación de entrega: la liga que mandó el cliente", deliveryMapsUrl({ name: "", phone: "", address: "https://maps.app.goo.gl/abc" }) === "https://maps.app.goo.gl/abc");
   check("ubicación de entrega: búsqueda de la dirección", deliveryMapsUrl({ name: "", phone: "", address: "Calle 5, Lerdo" }).startsWith("https://www.google.com/maps/search/?api=1&query=Calle%205"));
   check("sin liga no cambia", !driverMessage({ title: "P", businessName: "B", customer: { name: "", phone: "", address: "" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } }).includes("Avisar entregado"));
