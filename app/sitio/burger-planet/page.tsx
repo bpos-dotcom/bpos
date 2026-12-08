@@ -33,6 +33,8 @@ export const metadata: Metadata = {
   description:
     "Burger Planet: hamburguesas, boneless, alitas, papas y más en Lerdo, Durango. Pide por WhatsApp, DiDi Food, Uber Eats o en línea.",
   icons: { icon: `${ASSETS}/logo.png`, apple: `${ASSETS}/logo.png` },
+  // Verificación del dominio en Meta (portafolio Burger Planet)
+  other: { "facebook-domain-verification": "6whlgxujxhw2qq9636gsjh30n147o4" },
   openGraph: { title: "Burger Planet", description: "Hamburguesas que se disfrutan en serio. Lerdo, Durango.", images: [`${ASSETS}/newyork-calle.webp`] },
 };
 
