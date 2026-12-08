@@ -991,6 +991,7 @@ function PosScreen() {
       const info: DispatchInfo = {
           title: `Pedido #${formatOrderNumber(newOrder)}`,
           businessName: getBusinessSettings().businessName,
+          businessAddress: getBusinessSettings().address,
           customer: { name: nextDetails.customerName, phone: nextDetails.customerPhone, address: nextDetails.customerAddress },
           lines: cart.map((i) => ({ quantity: i.quantity, name: i.name, detail: [...(i.parts || []).map((p) => p.name), ...(i.modifiers || []).filter((m) => !m.extra).map((m) => m.name), i.comment].filter(Boolean).join(" · ") || undefined })),
           total,

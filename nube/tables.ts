@@ -597,6 +597,8 @@ export const TABLES: Table[] = [
       c("method", "text", { def: v("") }),
       c("created_at", "ts", { def: NOW }),
       c("delivered_at", "ts", { null: true }),
+      // Dónde se entrega (liga de Google Maps), para el botón "Ver ubicación de entrega"
+      c("dest", "text", { def: v("") }),
     ],
     ["code"],
     { indexes: ["(business_id, delivered_at)"] }

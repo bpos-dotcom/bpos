@@ -7,7 +7,7 @@ import { notifyCajas } from "@/lib/wa/server";
  * "Avisar entregado" (lib/delivered.ts):
  *   crear { code, slug, title, saleId, customer, driver, amount, collect, method }  (sesión del negocio)
  *   marcar { code }      → lo usa la página del repartidor (sin sesión): marca y avisa a la caja
- *   ver { code }         → logo y nombre del negocio para la página (sin marcar)
+ *   ver { code }         → logo, nombre y ubicación de entrega para la página (sin marcar)
  *   pendientes           → entregas de las últimas 12 horas (sesión del negocio)
  */
 export const runtime = "nodejs";
@@ -30,6 +30,13 @@ type Link = {
   method: string;
   created_at: string;
   delivered_at: string | null;
+  dest?: string;
+};
+
+/** Solo ligas https (Google Maps de la entrega) */
+const mapsUrl = (v: unknown) => {
+  const s = text(v, 500);
+  return /^https:\/\/\S+$/i.test(s) ? s : "";
 };
 
 const CODE = /^[0-9a-z]{1,8}-[a-z0-9]{6}$/;
@@ -81,7 +88,7 @@ export async function POST(request: NextRequest) {
         link.delivered_at = at;
         await notifyCajas(link.business_id, "entregado", toNotice(link));
       }
-      return aiReply(request, { success: true, already, title: link.title, deliveredAt: link.delivered_at, business: await brand(link.business_id) });
+      return aiReply(request, { success: true, already, title: link.title, deliveredAt: link.delivered_at, dest: link.dest || "", business: await brand(link.business_id) });
     }
 
     const session = await aiSession(request, false);
@@ -101,6 +108,7 @@ export async function POST(request: NextRequest) {
         amount: Math.max(0, Math.min(1_000_000, Number(body.amount) || 0)),
         collect: body.collect === true,
         method: text(body.method, 40),
+        dest: mapsUrl(body.dest),
         created_at: new Date().toISOString(),
       };
       const { data: found } = await db.from("bpos_delivery_links").select("business_id").eq("code", code).maybeSingle();
