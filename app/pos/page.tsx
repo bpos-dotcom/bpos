@@ -48,7 +48,7 @@ import { cancelSale, isCancelled } from "@/lib/sale-cancel";
 import { useTerminalCharge } from "@/components/payments/TerminalCharge";
 import { branchUsesTerminal } from "@/lib/mp/client";
 import { DispatchModal } from "@/components/delivery/DispatchModal";
-import { assignDriverToSale, driverWhatsappLink, type DispatchInfo } from "@/lib/drivers";
+import { assignDriverToSale, dispatchLines, driverWhatsappLink, type DispatchInfo } from "@/lib/drivers";
 import {
   allocateShiftOrderNumber,
   formatOrderNumber,
@@ -993,7 +993,7 @@ function PosScreen() {
           businessName: getBusinessSettings().businessName,
           businessAddress: getBusinessSettings().address,
           customer: { name: nextDetails.customerName, phone: nextDetails.customerPhone, address: nextDetails.customerAddress },
-          lines: cart.map((i) => ({ quantity: i.quantity, name: i.name, detail: [...(i.parts || []).map((p) => p.name), ...(i.modifiers || []).filter((m) => !m.extra).map((m) => m.name), i.comment].filter(Boolean).join(" · ") || undefined })),
+          lines: dispatchLines(cart),
           total,
           payment: data.pending ? { paid: false, method: data.paymentMethod, amount: total } : { paid: true, method: data.paymentMethod },
       };
