@@ -20,15 +20,34 @@ export function parseDomainRedirects(raw: string | undefined) {
   return out;
 }
 
+/**
+ * Dominios con página de inicio propia: la raíz muestra esa página (sin
+ * cambiar la barra de direcciones) y cualquier otra ruta sigue al menú.
+ */
+export const DOMAIN_HOMES: Record<string, string> = {
+  "burgerplanet.com.mx": "/sitio/burger-planet",
+};
+
+/** Archivos que la página de inicio necesita y no deben mandarse al menú */
+const HOME_ASSETS = "_next/|sitio/|favicon";
+
 export function domainRedirects(raw: string | undefined) {
   return parseDomainRedirects(raw).flatMap(({ host, path }) =>
     [host, `www.${host}`].flatMap((value) => {
       const has = [{ type: "host" as const, value }];
       const destination = `${BPOS_ORIGIN}${path}`;
+      if (DOMAIN_HOMES[host]) return [{ source: `/:path((?!${HOME_ASSETS}).+)`, has, destination, permanent: false }];
       return [
         { source: "/", has, destination, permanent: false },
         { source: "/:path*", has, destination, permanent: false },
       ];
     })
+  );
+}
+
+/** La raíz de los dominios con página de inicio muestra esa página */
+export function domainHomeRewrites() {
+  return Object.entries(DOMAIN_HOMES).flatMap(([host, page]) =>
+    [host, `www.${host}`].map((value) => ({ source: "/", has: [{ type: "host" as const, value }], destination: page }))
   );
 }
