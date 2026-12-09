@@ -5,7 +5,9 @@
  * total, si ya está pagado o cuánto cobrar, y la dirección con su liga de
  * Google Maps. Se manda gratis abriendo WhatsApp con el mensaje listo.
  */
+import { getBusinessSettings } from "@/lib/business-settings";
 import { whatsappNumber } from "@/lib/digital-menu";
+import { renderDriverTemplate } from "@/lib/driver-template";
 import { whatsappLink } from "@/lib/whatsapp";
 
 export type Driver = { id: string; name: string; phone: string; active: boolean };
@@ -45,6 +47,8 @@ export type DispatchInfo = {
   note?: string;
   /** Liga "Avisar entregado" de este pedido (lib/delivered.ts) */
   deliveredUrl?: string;
+  /** Formato del mensaje (lib/driver-template.ts); sin él, el de Configuración → Reparto */
+  template?: string;
 };
 
 const money = (n: number) => `$${Number(n || 0).toFixed(2)}`;
@@ -69,26 +73,27 @@ export function driverMessage(info: DispatchInfo) {
   const pay = p.paid
     ? `✅ *YA PAGADO* (${p.method}). No cobres nada.`
     : `💵 *COBRAR ${money(p.amount)}* en ${p.method.toLowerCase()}${p.cashWith && p.cashWith > p.amount ? ` · paga con ${money(p.cashWith)}, lleva *${money(p.cashWith - p.amount)} de cambio*` : ""}`;
-  return [
-    `🛵 *${info.title} · ${info.businessName}*`,
-    "",
-    ...info.lines.map((l) => `• ${l.quantity} × ${l.name}${l.detail ? ` (${l.detail})` : ""}`),
-    "",
-    `Total: *${money(info.total)}*`,
-    pay,
-    "",
+  const address = info.businessAddress?.trim() || "";
+  // Formato del dueño (Configuración → Reparto) o el de B-POS
+  const template = info.template ?? getBusinessSettings().driverTemplate;
+  return renderDriverTemplate(template, {
+    pedido: info.title,
+    negocio: info.businessName,
+    productos: info.lines.map((l) => `• ${l.quantity} × ${l.name}${l.detail ? ` (${l.detail})` : ""}`).join("\n"),
+    total: money(info.total),
+    cobro: pay,
     // Algunos repartidores no saben dónde recoger
-    ...(info.businessAddress?.trim() ? [`🏪 *Ubicación del negocio (${info.businessName}):*`, mapsSearch(info.businessName, info.businessAddress), ""] : []),
-    `👤 ${info.customer.name}${info.customer.phone ? ` · 📱 ${info.customer.phone}` : ""}`,
-    `🏠 *(Ubicación del cliente):* ${info.customer.address || "Sin dirección"}${info.customer.reference ? ` (${info.customer.reference})` : ""}`,
-    info.customer.mapsUrl ? `📍 ${info.customer.mapsUrl}` : "",
-    info.note ? `📝 ${info.note}` : "",
+    ubicacion_negocio: address ? mapsSearch(info.businessName, address) : "",
+    direccion_negocio: address,
+    cliente: info.customer.name || "",
+    telefono: info.customer.phone || "",
+    direccion: info.customer.address || "Sin dirección",
+    referencia: info.customer.reference || "",
+    mapa_cliente: info.customer.mapsUrl || "",
+    nota: info.note || "",
     // WhatsApp pinta las ligas de azul: el repartidor solo le pica al entregar
-    ...(info.deliveredUrl ? ["", "✅ *Avisar entregado* (solo al entregar):", info.deliveredUrl] : []),
-  ]
-    .filter((l, i, all) => l !== "" || (i > 0 && all[i - 1] !== ""))
-    .join("\n")
-    .trim();
+    liga_entregado: info.deliveredUrl || "",
+  });
 }
 
 type DispatchItem = { quantity: number; name: string; comment?: string; parts?: { name: string }[]; modifiers?: { name: string; extra?: unknown }[] };

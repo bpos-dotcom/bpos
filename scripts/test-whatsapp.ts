@@ -21,6 +21,7 @@ async function main() {
   const { deliveredCode } = await import("../lib/delivered");
   const { driverMessage, deliveryMapsUrl, savedOrderDispatchInfo } = await import("../lib/drivers");
   const { mergeWaContacts } = await import("../lib/customers");
+  const { renderDriverTemplate } = await import("../lib/driver-template");
 
   // ---------------------------------------------------------------- reglas sin nube
   check("10 dígitos → 52 + número", plan.waPhone("(55) 1234-5678") === "525512345678");
@@ -242,6 +243,14 @@ async function main() {
   check("la casita dice que es la ubicación del cliente", msg.includes("🏠 *(Ubicación del cliente):* Calle 5"));
   const fromHistory = driverMessage(savedOrderDispatchInfo({ items: [{ quantity: 1, name: "Combon", modifiers: [{ name: "Mango" }, { name: "Queso", extra: 15 }], comment: "bañado" }], total: 350, pendingPayment: true, details: { customerName: "Jorge", customerPhone: "6181544610", customerAddress: "Calle 5", paymentMethod: "Efectivo" } }, { folio: "000003", businessName: "Burger Planet", businessAddress: "Madero 364" }));
   check("reenviar desde historial: mismo formato y cobra lo pendiente", fromHistory.startsWith("🛵 *Pedido #000003 · Burger Planet*") && fromHistory.includes("• 1 × Combon (Mango · bañado)") && fromHistory.includes("COBRAR $350.00* en efectivo") && fromHistory.includes("Ubicación del negocio") && fromHistory.includes("(Ubicación del cliente)"), fromHistory);
+
+  // ---------------------------------------------------------------- formato del dueño
+  const own = driverMessage({ template: "Hola repa 👋\n{pedido}\n⚠️ Ojo: entra por {direccion}[ · ref: {referencia}]\n📝 {nota}\n\n\n[Al entregar: {liga_entregado}]", title: "Pedido #9", businessName: "B", customer: { name: "", phone: "", address: "Calle 5" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } });
+  check("formato propio: texto libre y variables", own === "Hola repa 👋\nPedido #9\n⚠️ Ojo: entra por Calle 5", own);
+  check("formato: [ ] sale cuando hay datos", renderDriverTemplate("A[ · {telefono}]", { telefono: "55" }) === "A · 55");
+  check("formato: renglón con variables vacías no va, texto fijo sí", renderDriverTemplate("Fijo\n📝 {nota}\nFin", { nota: "" }) === "Fijo\nFin");
+  check("formato: variable que no existe se queda igual", renderDriverTemplate("{otra} {nota}", { nota: "x" }) === "{otra} x");
+  check("formato vacío = el de B-POS", renderDriverTemplate("", { pedido: "P", negocio: "N" }).startsWith("🛵 *P · N*"));
   check("ubicación de entrega: la liga que mandó el cliente", deliveryMapsUrl({ name: "", phone: "", address: "https://maps.app.goo.gl/abc" }) === "https://maps.app.goo.gl/abc");
   check("ubicación de entrega: búsqueda de la dirección", deliveryMapsUrl({ name: "", phone: "", address: "Calle 5, Lerdo" }).startsWith("https://www.google.com/maps/search/?api=1&query=Calle%205"));
   check("sin liga no cambia", !driverMessage({ title: "P", businessName: "B", customer: { name: "", phone: "", address: "" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } }).includes("Avisar entregado"));
