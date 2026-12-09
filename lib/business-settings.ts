@@ -46,6 +46,8 @@ export type BusinessSettings = {
   cutWhatsappEnabled: boolean;
   /** Formato del mensaje al repartidor (lib/driver-template.ts); "" = el de B-POS */
   driverTemplate: string;
+  /** Liga de Google Maps del negocio para el repartidor ("" = se busca por la dirección) */
+  businessMapsUrl: string;
 };
 
 export type TicketSize = "normal" | "grande" | "extra";
@@ -83,6 +85,7 @@ const DEFAULT_SETTINGS: BusinessSettings = {
   cutEmail: "",
   cutWhatsappEnabled: true,
   driverTemplate: "",
+  businessMapsUrl: "",
 };
 
 function normalizePhone(value: string) {
@@ -124,6 +127,7 @@ function normalize(parsed: Partial<BusinessSettings>): BusinessSettings {
     cutEmail: text(parsed.cutEmail, "").trim().toLowerCase().slice(0, 120),
     cutWhatsappEnabled: parsed.cutWhatsappEnabled !== false,
     driverTemplate: text(parsed.driverTemplate, "").slice(0, 3000),
+    businessMapsUrl: /^https:\/\/\S+$/i.test(text(parsed.businessMapsUrl, "").trim()) ? text(parsed.businessMapsUrl, "").trim().slice(0, 500) : "",
   };
 }
 

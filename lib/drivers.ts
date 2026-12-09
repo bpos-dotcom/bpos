@@ -39,6 +39,8 @@ export type DispatchInfo = {
   businessName: string;
   /** Dirección del negocio (Configuración): el repartidor ve dónde recoger */
   businessAddress?: string;
+  /** Liga de Google Maps del negocio; sin ella, la de Configuración → Reparto o la búsqueda por dirección */
+  businessMapsUrl?: string;
   customer: { name: string; phone: string; address: string; reference?: string; mapsUrl?: string };
   lines: { quantity: number; name: string; detail?: string }[];
   total: number;
@@ -76,6 +78,8 @@ export function driverMessage(info: DispatchInfo) {
   const address = info.businessAddress?.trim() || "";
   // Formato del dueño (Configuración → Reparto) o el de B-POS
   const template = info.template ?? getBusinessSettings().driverTemplate;
+  // La liga que el dueño pegó (Configuración → Reparto) o la búsqueda por la dirección
+  const shopMaps = (info.businessMapsUrl ?? getBusinessSettings().businessMapsUrl) || (address ? mapsSearch(info.businessName, address) : "");
   return renderDriverTemplate(template, {
     pedido: info.title,
     negocio: info.businessName,
@@ -83,7 +87,7 @@ export function driverMessage(info: DispatchInfo) {
     total: money(info.total),
     cobro: pay,
     // Algunos repartidores no saben dónde recoger
-    ubicacion_negocio: address ? mapsSearch(info.businessName, address) : "",
+    ubicacion_negocio: shopMaps,
     direccion_negocio: address,
     cliente: info.customer.name || "",
     telefono: info.customer.phone || "",
