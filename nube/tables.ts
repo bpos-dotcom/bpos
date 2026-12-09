@@ -513,6 +513,7 @@ export const TABLES: Table[] = [
       c("templates", "json", { def: v({}) }),
       c("allow_reply", "bool", { def: v(false) }),
       c("spend_cap", "num", { def: v(100) }),
+      c("menu_photos", "json", { def: v([]) }),
       c("last_webhook_at", "ts", { null: true }),
       c("created_at", "ts", { def: NOW }),
       c("updated_at", "ts", { def: NOW }),

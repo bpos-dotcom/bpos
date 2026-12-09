@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { aiPreflight, aiReply, aiSession } from "@/lib/ai/cloud";
 import { adminDb, encryptKey, keyHint } from "@/lib/ai/settings";
 import { downloadMedia, ensureTemplates, exchangeCode, firstPhoneNumber, MetaError, phoneInfo, subscribeApp, syncBusinessApp } from "@/lib/wa/meta";
-import { waMethods, waPhone, WA_KIND_IDS, WEBHOOK_URL, type WaKind } from "@/lib/wa/plan";
+import { menuPhotos, waMethods, waPhone, WA_KIND_IDS, WEBHOOK_URL, type WaKind } from "@/lib/wa/plan";
 import { replyFromInbox, sendNotice } from "@/lib/wa/send";
 import { aiAllowed } from "@/lib/wa/server";
 import { isClubMember } from "@/lib/wa/bot";
@@ -14,7 +14,7 @@ import { accountByBusiness, accountSecret, accountToken, getContact, getUsage, l
  *   estado                         → conexión, ajustes, plantillas y gasto del mes
  *   conectar { phoneNumberId, wabaId, token, appSecret }
  *   coexistencia { appId, code, wabaId, phoneNumberId?, appSecret? } → "Conectar con Facebook"
- *   guardar { botEnabled, instructions, methods }
+ *   guardar { botEnabled, instructions, menuPhotos, methods }
  *   plantillas                     → da de alta las que falten y trae su estado
  *   desconectar
  *   contactos / mensajes { phone } / contacto { phone, ... }
@@ -47,6 +47,7 @@ function publicAccount(a: WaAccount) {
     allowReply: Boolean(a.allow_reply),
     spendCap: Number.isFinite(Number(a.spend_cap)) ? Number(a.spend_cap) : 100,
     instructions: a.instructions || "",
+    menuPhotos: menuPhotos(a.menu_photos),
     methods: waMethods(a.methods),
     templates: a.templates || {},
     lastWebhookAt: a.last_webhook_at,
@@ -152,6 +153,7 @@ export async function POST(request: NextRequest) {
         patch.bot_enabled = body.botEnabled;
       }
       if (typeof body.instructions === "string") patch.instructions = text(body.instructions, 2000);
+      if (Array.isArray(body.menuPhotos)) patch.menu_photos = menuPhotos(body.menuPhotos);
       if (body.methods && typeof body.methods === "object") patch.methods = waMethods(body.methods);
       if (typeof body.allowReply === "boolean") patch.allow_reply = body.allowReply;
       if (body.spendCap !== undefined) patch.spend_cap = Math.max(0, Math.min(100_000, Math.round(Number(body.spendCap) || 0)));

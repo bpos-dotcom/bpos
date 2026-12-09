@@ -57,6 +57,17 @@ export async function sendText(token: string, phoneNumberId: string, to: string,
   return { id: r.messages?.[0]?.id || "" };
 }
 
+/** Una foto por su dirección pública (JPG o PNG), con texto opcional abajo */
+export async function sendImage(token: string, phoneNumberId: string, to: string, link: string, caption = "", fetcher?: Fetcher): Promise<SendResult> {
+  const r = await graph<{ messages?: { id: string }[] }>(
+    token,
+    `${phoneNumberId}/messages`,
+    { body: { messaging_product: "whatsapp", recipient_type: "individual", to, type: "image", image: { link, ...(caption ? { caption: caption.slice(0, 1024) } : {}) } } },
+    fetcher
+  );
+  return { id: r.messages?.[0]?.id || "" };
+}
+
 export async function sendTemplate(token: string, phoneNumberId: string, to: string, template: WaTemplate, values: string[], fetcher?: Fetcher): Promise<SendResult> {
   const r = await graph<{ messages?: { id: string }[] }>(
     token,

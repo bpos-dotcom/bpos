@@ -115,3 +115,13 @@ export function templateApproved(states: unknown, name: string) {
   const s = states && typeof states === "object" ? (states as WaTemplateState)[name] : null;
   return String(s?.status || "").toUpperCase() === "APPROVED";
 }
+
+/** Máximo de fotos del menú que manda el bot (WhatsApp las junta en un álbum) */
+export const MENU_PHOTOS_MAX = 6;
+
+/** Las fotos del menú guardadas: solo direcciones https, sin repetir, máximo MENU_PHOTOS_MAX */
+export function menuPhotos(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : typeof value === "string" ? (() => { try { return JSON.parse(value); } catch { return []; } })() : [];
+  if (!Array.isArray(list)) return [];
+  return [...new Set(list.filter((u): u is string => typeof u === "string" && /^https:\/\/\S{8,500}$/.test(u)))].slice(0, MENU_PHOTOS_MAX);
+}

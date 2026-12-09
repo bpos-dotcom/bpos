@@ -148,6 +148,7 @@ async function main() {
       orderConfirmed: thinkCalls === 2,
       needsReview: false,
       reviewNote: "",
+      sendMenuPhotos: false,
     };
   };
   const deps = { db, think, fetcher: fakeGraph, notify: async (_b: string, event: string, payload: Record<string, unknown>) => void notices.push({ event, payload }), now: () => now };
@@ -187,6 +188,26 @@ async function main() {
   // Estado de un mensaje ya guardado
   await bot.handleIncoming(account, { ...p, messages: [], echoes: [], statuses: [{ id: "e1", to: "525512345678", status: "read", billable: null, category: "", error: "" }] }, deps);
   check("el estado se anota en el mensaje", (await store.messagesOf(db, a.businessId, "525512345678")).find((m) => m.id === "e1")?.status === "read");
+
+  // ---------------------------------------------------------------- fotos del menú
+  check("sin fotos del menú el bot no las ofrece", bot.systemPrompt({ businessName: "X", menuText: "", menuUrl: "", clubText: "" }, { instructions: "" }, null, new Date(now).toISOString()).includes("sendMenuPhotos siempre false"));
+  check("las fotos guardadas se limpian", plan.menuPhotos(["https://x.mx/a.jpg", "http://x.mx/b.jpg", "https://x.mx/a.jpg", 5]).length === 1);
+  check("una foto del cliente se ve como foto", bot.messageText({ kind: "image", text: "" }) === "(mandó una foto)" && bot.messageText({ kind: "image", text: "quiero esta" }) === "(mandó una foto) quiero esta");
+  await db.from("wa_accounts").update({ menu_photos: ["https://www.bpos.com.mx/m1.jpg", "https://www.bpos.com.mx/m2.jpg"] }).eq("business_id", a.businessId);
+  account = (await store.accountByPhoneId(db, "PN1"))!;
+  await store.saveContact(db, a.businessId, "525500000001", { bot_paused: false });
+  let photoPrompt = "";
+  const photoThink: import("../lib/wa/bot").BotThink = async ({ system }) => {
+    photoPrompt = system;
+    return { reply: "¡Claro! Aquí está nuestro menú 👇", handoff: false, handoffReason: "", customer: { name: null, orderType: null, address: null }, orderConfirmed: false, needsReview: false, reviewNote: "", sendMenuPhotos: true };
+  };
+  sent.length = 0;
+  await bot.handleIncoming(account, { ...onlyMessages, messages: [{ ...p.messages[0], id: "menu1", from: "525500000001", type: "text", text: "¿me pasas el menú?", location: undefined, media: undefined }] }, { ...deps, think: photoThink });
+  check("el bot sabe que hay 2 fotos del menú", photoPrompt.includes("2 fotos de su menú"));
+  const imgs = sent.filter((x) => x.body.type === "image");
+  check("manda el texto y luego las 2 fotos del menú", sent.findIndex((x) => x.body.type === "text") < sent.findIndex((x) => x.body.type === "image") && imgs.length === 2 && (imgs[1].body.image as { link: string }).link === "https://www.bpos.com.mx/m2.jpg");
+  const photoMsgs = (await store.messagesOf(db, a.businessId, "525500000001")).filter((m) => m.kind === "image" && m.sender === "bot");
+  check("las fotos quedan en la plática", photoMsgs.length === 2 && photoMsgs[0].text.startsWith("(foto del menú"));
 
   // ---------------------------------------------------------------- avisos con bot
   sent.length = 0;
@@ -229,7 +250,7 @@ async function main() {
 
   // Otro negocio no ve estos clientes
   const b = await seedBusiness(h, "otro@wa.mx", "Otro");
-  check("cada negocio ve solo sus clientes", (await store.listContacts(db, b.businessId)).length === 0 && (await store.listContacts(db, a.businessId)).length === 1);
+  check("cada negocio ve solo sus clientes", (await store.listContacts(db, b.businessId)).length === 0 && (await store.listContacts(db, a.businessId)).length === 2);
 
   // ---------------------------------------------------------------- avisar entregado
   const code = deliveredCode("#000026", () => 0);

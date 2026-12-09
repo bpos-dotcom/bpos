@@ -44,11 +44,14 @@ export async function botAiConfig(): Promise<AiConfig | null> {
 
 /** La IA que contesta (y suma lo que costó al presupuesto del negocio) */
 export function makeThink(db: SupabaseClient, businessId: string, cfg: AiConfig): BotThink {
-  return async ({ system, history }) => {
+  return async ({ system, history, image }) => {
     const transcript = history.map((t) => `${t.role === "user" ? "Cliente" : "Restaurante"}: ${t.text}`).join("\n");
     const r = await generateJson(cfg, {
       system,
-      parts: [{ type: "text", text: `Conversación de WhatsApp hasta ahora:\n${transcript}\n\nContesta al último mensaje del cliente.` }],
+      parts: [
+        { type: "text", text: `Conversación de WhatsApp hasta ahora:\n${transcript}\n\nContesta al último mensaje del cliente.${image ? " En su último mensaje mandó la foto que va adjunta." : ""}` },
+        ...(image ? [{ type: "image" as const, mediaType: image.mediaType, data: image.data }] : []),
+      ],
       schema: BotAnswer,
       maxTokens: 1200,
       effort: "low",

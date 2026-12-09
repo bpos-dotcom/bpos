@@ -16,8 +16,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { coordsFromMaps, findMapsLink, mapsUrl, markRead, sendText, type Incoming } from "@/lib/wa/meta";
-import { serviceCost } from "@/lib/wa/plan";
+import { coordsFromMaps, downloadMedia, findMapsLink, mapsUrl, markRead, sendImage, sendText, type Incoming } from "@/lib/wa/meta";
+import { menuPhotos, serviceCost } from "@/lib/wa/plan";
 import { accountToken, addMessage, addUsage, getContact, getUsage, messagesOf, saveContact, updateMessage, withinCap, type WaAccount, type WaContact, type WaMessage } from "@/lib/wa/store";
 import { normalizeLoyalty, welcomeLabel } from "@/lib/loyalty";
 import { scheduleLabel } from "@/lib/sale-schedule";
@@ -37,10 +37,12 @@ export const BotAnswer = z.object({
   orderConfirmed: z.boolean().describe("true solo si en este mensaje el cliente confirmó un pedido completo"),
   needsReview: z.boolean().describe("true si el nombre o la dirección no quedaron claros y alguien debe revisarlos"),
   reviewNote: z.string().describe("Qué hay que revisar (vacío si nada)"),
+  sendMenuPhotos: z.boolean().describe("true si hay que mandarle las fotos del menú (pidió el menú, la carta, qué venden o los precios en general). Solo si el restaurante tiene fotos del menú y no se las mandaste ya en esta plática."),
 });
 export type BotAnswerT = z.infer<typeof BotAnswer>;
 
-export type BotThink = (input: { system: string; history: { role: "user" | "assistant"; text: string }[] }) => Promise<BotAnswerT | null>;
+/** image: la foto que mandó el cliente en este mensaje (una captura de "quiero esto"), para que la IA la vea */
+export type BotThink = (input: { system: string; history: { role: "user" | "assistant"; text: string }[]; image?: { mediaType: string; data: string } | null }) => Promise<BotAnswerT | null>;
 
 export type BotDeps = {
   db: SupabaseClient;
@@ -132,7 +134,7 @@ export async function isClubMember(db: SupabaseClient, businessId: string, phone
   return Boolean(members?.length);
 }
 
-export function systemPrompt(ctx: BotContext, account: Pick<WaAccount, "instructions">, contact: WaContact | null, nowIso: string) {
+export function systemPrompt(ctx: BotContext, account: Pick<WaAccount, "instructions"> & Partial<Pick<WaAccount, "menu_photos">>, contact: WaContact | null, nowIso: string) {
   const known = contact
     ? [
         contact.name ? `Nombre: ${contact.name}` : contact.profile_name ? `Nombre en su perfil de WhatsApp: ${contact.profile_name} (no es seguro que sea su nombre real)` : "",
@@ -144,6 +146,7 @@ export function systemPrompt(ctx: BotContext, account: Pick<WaAccount, "instruct
         .filter(Boolean)
         .join("\n")
     : "";
+  const photos = menuPhotos(account.menu_photos);
   const hora = new Date(nowIso).toLocaleString("es-MX", { timeZone: "America/Mexico_City", weekday: "long", hour: "numeric", minute: "2-digit" });
   return `Eres el asistente de WhatsApp de ${ctx.businessName}, un restaurante en México. Contestas a los clientes en nombre del restaurante.
 
@@ -154,6 +157,9 @@ Reglas:
 - Si el cliente está molesto, tiene una queja, pregunta algo que no sabes, o pide hablar con una persona: contesta que en un momento lo atiende alguien del restaurante y marca handoff = true.
 - No hables de que eres una IA a menos que te pregunten; si preguntan, di que eres el asistente automático del restaurante.
 - Si el mensaje no necesita respuesta (un "ok", un "gracias" al final, un sticker), contesta algo muy corto o deja reply vacío.
+- Nunca escribas la lista completa de productos: contesta solo lo que preguntó.
+${photos.length ? `- El restaurante tiene ${photos.length === 1 ? "una foto" : `${photos.length} fotos`} de su menú. Si piden el menú, la carta, qué venden o los precios en general, marca sendMenuPhotos = true y en reply pon solo un mensaje corto que acompañe las fotos (ej. «¡Claro! Aquí está nuestro menú 👇»${ctx.menuUrl ? " y la liga para pedir" : ""}). Si ya se las mandaste en esta plática, no las repitas.` : "- sendMenuPhotos siempre false (el restaurante no tiene fotos del menú)."}
+- Si el cliente manda una foto (una captura de un producto, de un pedido o del menú), viene adjunta: identifica qué productos del menú quiere y sigue con el pedido. Si no se distingue bien, pregúntale.
 - Ahora es ${hora} (hora de México).
 ${account.instructions?.trim() ? `\nInstrucciones del restaurante (síguelas):\n${account.instructions.trim().slice(0, 2000)}\n` : ""}
 ${ctx.clubText ? `\nClub: ${ctx.clubText}\n` : ""}
@@ -214,11 +220,12 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
     const humanTalking = contact.human_until ? Date.parse(contact.human_until) > now() : false;
     if (!account.bot_enabled || contact.bot_paused || humanTalking || !deps.think || !token) continue;
 
-    const history = (await messagesOf(db, b, m.from, 16)).map((x: WaMessage) => ({ role: (x.direction === "in" ? "user" : "assistant") as "user" | "assistant", text: x.text || "(sin texto)" }));
+    const history = (await messagesOf(db, b, m.from, 16)).map((x: WaMessage) => ({ role: (x.direction === "in" ? "user" : "assistant") as "user" | "assistant", text: messageText(x) }));
     const ctx = await businessContext(db, b, m.from);
     let answer: BotAnswerT | null = null;
     try {
-      answer = await deps.think({ system: systemPrompt(ctx, account, contact, new Date(now()).toISOString()), history: mergeTurns(history) });
+      const image = m.type === "image" && m.media?.id ? await customerImage(token, m.media.id, deps.fetcher) : null;
+      answer = await deps.think({ system: systemPrompt(ctx, account, contact, new Date(now()).toISOString()), history: mergeTurns(history), image });
     } catch (e) {
       console.error("[B-POS] Bot de WhatsApp:", e instanceof Error ? e.message : e);
     }
@@ -257,6 +264,23 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
         console.error("[B-POS] No se pudo mandar la respuesta del bot:", e instanceof Error ? e.message : e);
       }
     }
+    // Fotos del menú físico (después del mensaje corto que las acompaña)
+    const photos = answer.sendMenuPhotos ? menuPhotos(account.menu_photos) : [];
+    for (const [i, link] of photos.entries()) {
+      try {
+        const cost = serviceCost((await getUsage(db, b)).service);
+        if (!(await withinCap(db, account, cost))) break;
+        const sent = await sendImage(token, account.phone_number_id, m.from, link, "", deps.fetcher);
+        const at = new Date(now()).toISOString();
+        await addMessage(db, { id: sent.id || "", business_id: b, phone: m.from, direction: "out", sender: "bot", kind: "image", text: `(foto del menú ${i + 1} de ${photos.length})`, category: "service", cost, created_at: at });
+        await addUsage(db, b, "service", cost);
+        await saveContact(db, b, m.from, { last_outbound_at: at, last_text: "📷 Fotos del menú" });
+      } catch (e) {
+        console.error("[B-POS] No se pudo mandar una foto del menú:", e instanceof Error ? e.message : e);
+        break;
+      }
+    }
+    if (photos.length && !reply) await markRead(token, account.phone_number_id, m.id, deps.fetcher).catch(() => undefined);
     if (answer.handoff || answer.orderConfirmed) {
       handoffs.push(m.from);
       await deps.notify?.(b, "atencion", {
@@ -267,6 +291,26 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
     }
   }
   return { replies, handoffs };
+}
+
+/** Cómo ve la IA cada mensaje de la plática (las fotos no traen texto) */
+export function messageText(x: Pick<WaMessage, "text" | "kind">) {
+  const text = (x.text || "").trim();
+  if (x.kind === "image") return text.startsWith("(") ? text : text ? `(mandó una foto) ${text}` : "(mandó una foto)";
+  return text || "(sin texto)";
+}
+
+/** La foto que mandó el cliente, para que la IA la vea (JPG, PNG o WEBP de hasta 4 MB) */
+async function customerImage(token: string, mediaId: string, fetcher?: typeof fetch) {
+  try {
+    const file = await downloadMedia(token, mediaId, fetcher, 4 * 1024 * 1024);
+    const mediaType = file.mime.split(";")[0].trim().toLowerCase();
+    if (!/^image\/(jpeg|png|webp)$/.test(mediaType)) return null;
+    return { mediaType, data: Buffer.from(file.data).toString("base64") };
+  } catch (e) {
+    console.error("[B-POS] No se pudo ver la foto del cliente:", e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 /** Claude pide turnos alternados que empiecen con el cliente */
