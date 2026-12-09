@@ -258,7 +258,7 @@ export default async function BurgerPlanetHome() {
             ))}
           </div>
           <p className="mt-4 text-center">
-            <a href={MENU_URL} className="inline-block rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-orange-400">Pedir promociones →</a>
+            <a href={`${MENU_URL}?categoria=${encodeURIComponent(PROMO_CATEGORY)}`} className="inline-block rounded-full bg-orange-500 px-6 py-3 text-sm font-extrabold text-white hover:bg-orange-400">Pedir promociones →</a>
           </p>
         </section>
       )}
