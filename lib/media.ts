@@ -11,7 +11,7 @@ import { getSupabase } from "@/lib/supabase/client";
 const BUCKET = "bpos-media";
 
 /** Reduce la foto y la pasa a WEBP (también la usa el celular al subir evidencias) */
-export async function toWebp(file: File, maxSide: number): Promise<Blob> {
+export async function toWebp(file: File, maxSide: number, type: "image/webp" | "image/jpeg" = "image/webp"): Promise<Blob> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -27,7 +27,7 @@ export async function toWebp(file: File, maxSide: number): Promise<Blob> {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("El navegador no pudo procesar la imagen.");
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.85));
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.85));
     if (!blob) throw new Error("No se pudo preparar la imagen.");
     return blob;
   } finally {
@@ -57,6 +57,20 @@ export async function uploadBusinessAudio(file: File): Promise<string> {
   const ext = (file.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp3";
   const path = `${businessId}/sonidos/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.${ext}`;
   const { error } = await getSupabase().storage.from(BUCKET).upload(path, file, { contentType: file.type, cacheControl: "31536000" });
+  if (error) throw new Error(error.message);
+  return getSupabase().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
+/**
+ * Sube una foto en JPG (WhatsApp no acepta WEBP como imagen) y regresa su
+ * dirección pública. La usan las fotos del menú que manda el bot.
+ */
+export async function uploadBusinessJpeg(file: File, folder: string, maxSide = 1600): Promise<string> {
+  if (!/^image\/(png|jpe?g|webp)$/i.test(file.type)) throw new Error("Sube una imagen JPG, PNG o WEBP.");
+  const { businessId } = await agentScope();
+  const blob = await toWebp(file, maxSide, "image/jpeg");
+  const path = `${businessId}/${folder}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.jpg`;
+  const { error } = await getSupabase().storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
   if (error) throw new Error(error.message);
   return getSupabase().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }

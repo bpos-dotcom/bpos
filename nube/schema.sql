@@ -596,6 +596,7 @@ CREATE TABLE IF NOT EXISTS wa_accounts (
   templates TEXT NOT NULL DEFAULT '{}',
   allow_reply INTEGER NOT NULL DEFAULT 0,
   spend_cap REAL NOT NULL DEFAULT 100,
+  menu_photos TEXT NOT NULL DEFAULT '[]',
   last_webhook_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,

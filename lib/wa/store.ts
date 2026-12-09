@@ -24,6 +24,8 @@ export type WaAccount = {
   allow_reply: boolean;
   /** Tope de gasto con Meta al mes, en pesos (0 = no gastar nada) */
   spend_cap: number;
+  /** Fotos del menú físico (JPG públicos) que el bot manda cuando piden el menú */
+  menu_photos: string[] | null;
   last_webhook_at: string | null;
   created_at: string;
   updated_at: string;

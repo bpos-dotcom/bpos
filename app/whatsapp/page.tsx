@@ -13,7 +13,8 @@ import { ask, notify } from "@/components/layout/Dialogs";
 import { saveWaCache, whatsappApi, WA_REFRESH_EVENT } from "@/lib/wa/client";
 import { getCurrentUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { inWindow, money, WA_FREE_SERVICE, WA_KINDS, WA_PRICES, WA_TEMPLATES, type WaMethods } from "@/lib/wa/plan";
+import { inWindow, MENU_PHOTOS_MAX, money, WA_FREE_SERVICE, WA_KINDS, WA_PRICES, WA_TEMPLATES, type WaMethods } from "@/lib/wa/plan";
+import { uploadBusinessJpeg } from "@/lib/media";
 import { openWhatsapp, whatsappLink } from "@/lib/whatsapp";
 
 type Account = {
@@ -28,6 +29,7 @@ type Account = {
   allowReply: boolean;
   spendCap: number;
   instructions: string;
+  menuPhotos: string[];
   methods: WaMethods;
   templates: Record<string, { status: string; reason?: string }>;
   lastWebhookAt: string | null;
@@ -551,6 +553,7 @@ function BotTab({ account, ai, onSave }: { account: Account; ai: boolean; onSave
           </button>
         </div>
       </div>
+      <MenuPhotos account={account} onSave={onSave} />
       <div className={card}>
         <p className="font-black">Instrucciones para el bot (opcional)</p>
         <p className="text-sm text-zinc-400">Lo que debe saber o cómo debe contestar. Ej.: «Los martes 2x1 en hamburguesas. El envío es gratis en la colonia Centro. Trata de usted.»</p>
@@ -559,6 +562,71 @@ function BotTab({ account, ai, onSave }: { account: Account; ai: boolean; onSave
           Guardar instrucciones
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Fotos del menú físico: el bot las manda cuando le piden el menú, en vez de escribir la lista */
+function MenuPhotos({ account, onSave }: { account: Account; onSave: (patch: Record<string, unknown>) => Promise<void> }) {
+  const photos = account.menuPhotos || [];
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  async function add(files: FileList | null) {
+    const list = [...(files || [])].slice(0, MENU_PHOTOS_MAX - photos.length);
+    if (!list.length) return;
+    setError("");
+    try {
+      const urls: string[] = [];
+      for (const [i, file] of list.entries()) {
+        setBusy(list.length > 1 ? `Subiendo ${i + 1} de ${list.length}...` : "Subiendo...");
+        urls.push(await uploadBusinessJpeg(file, "whatsapp-menu"));
+      }
+      await onSave({ menuPhotos: [...photos, ...urls] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo subir la foto.");
+    } finally {
+      setBusy("");
+    }
+  }
+  function move(i: number, d: -1 | 1) {
+    const next = [...photos];
+    const j = i + d;
+    if (j < 0 || j >= next.length) return;
+    [next[i], next[j]] = [next[j], next[i]];
+    void onSave({ menuPhotos: next });
+  }
+  return (
+    <div className={card}>
+      <p className="text-lg font-black">📷 Fotos de tu menú</p>
+      <p className="text-sm text-zinc-400">
+        Sube las fotos de tu menú impreso (hasta {MENU_PHOTOS_MAX}). Cuando un cliente pida el menú, el bot le manda estas fotos con un mensaje corto y la liga para pedir, en vez de escribir toda la lista.
+      </p>
+      {photos.length > 0 && (
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {photos.map((url, i) => (
+            <div key={url} className="overflow-hidden rounded-2xl border border-zinc-800">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={url} alt={`Menú ${i + 1}`} className="aspect-[3/4] w-full bg-zinc-900 object-cover" />
+              <div className="flex items-center justify-between gap-1 p-2 text-sm">
+                <span className="font-black text-zinc-400">{i + 1}</span>
+                <div className="flex gap-1">
+                  <button disabled={i === 0} onClick={() => move(i, -1)} className="rounded-lg border border-zinc-700 px-2 py-1 disabled:opacity-30" aria-label="Antes">←</button>
+                  <button disabled={i === photos.length - 1} onClick={() => move(i, 1)} className="rounded-lg border border-zinc-700 px-2 py-1 disabled:opacity-30" aria-label="Después">→</button>
+                  <button onClick={() => void onSave({ menuPhotos: photos.filter((p) => p !== url) })} className="rounded-lg border border-red-900 px-2 py-1 text-red-300">Quitar</button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {photos.length < MENU_PHOTOS_MAX && (
+        <label className={`mt-3 block w-full cursor-pointer rounded-2xl border border-dashed border-zinc-600 py-4 text-center font-black ${busy ? "opacity-50" : "hover:bg-zinc-900"}`}>
+          {busy || (photos.length ? "+ Agregar otra foto" : "+ Subir fotos del menú")}
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={Boolean(busy)} className="hidden" onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
+        </label>
+      )}
+      {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
+      {!photos.length && <p className="mt-2 text-xs text-zinc-500">Sin fotos, el bot contesta con la liga de tu menú digital.</p>}
     </div>
   );
 }
