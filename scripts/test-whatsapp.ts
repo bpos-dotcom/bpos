@@ -251,6 +251,9 @@ async function main() {
   check("formato: renglón con variables vacías no va, texto fijo sí", renderDriverTemplate("Fijo\n📝 {nota}\nFin", { nota: "" }) === "Fijo\nFin");
   check("formato: variable que no existe se queda igual", renderDriverTemplate("{otra} {nota}", { nota: "x" }) === "{otra} x");
   check("formato vacío = el de B-POS", renderDriverTemplate("", { pedido: "P", negocio: "N" }).startsWith("🛵 *P · N*"));
+  check("formato: el título con dos puntos se va si su dato no viene", renderDriverTemplate("Hola\n*Ubicación del negocio ({negocio}):*\n{ubicacion_negocio}\nAdiós", { negocio: "N", ubicacion_negocio: "" }) === "Hola\nAdiós");
+  check("formato: el título se queda si su dato viene", renderDriverTemplate("Liga:\n{liga_entregado}", { liga_entregado: "https://x" }) === "Liga:\nhttps://x");
+  check("formato: cliente sin teléfono no deja el renglón del teléfono", !driverMessage({ title: "P", businessName: "B", customer: { name: "Ana", phone: "", address: "Calle 1" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } }).includes("📱"));
   check("ubicación de entrega: la liga que mandó el cliente", deliveryMapsUrl({ name: "", phone: "", address: "https://maps.app.goo.gl/abc" }) === "https://maps.app.goo.gl/abc");
   check("ubicación de entrega: búsqueda de la dirección", deliveryMapsUrl({ name: "", phone: "", address: "Calle 5, Lerdo" }).startsWith("https://www.google.com/maps/search/?api=1&query=Calle%205"));
   check("sin liga no cambia", !driverMessage({ title: "P", businessName: "B", customer: { name: "", phone: "", address: "" }, lines: [], total: 0, payment: { paid: true, method: "Tarjeta" } }).includes("Avisar entregado"));

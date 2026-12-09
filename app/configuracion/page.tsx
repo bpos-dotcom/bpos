@@ -1,11 +1,24 @@
 "use client";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { hiddenForType, isRetailType, useBusinessType, wordsFor } from "@/lib/business-type";
 import { AppShell } from "@/components/layout/AppShell";
 import RequireRole from "@/components/auth/RequireRole";
 import { PlatformAdminCard } from "@/components/admin/PlatformAdminCard";
 
-const adminModules = [
+type AdminModule = { title: string; href: string; icon: string; description: string; keywords?: string };
+
+/** Para buscar sin importar acentos ni mayúsculas */
+const plain = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+/** ¿El módulo tiene todas las palabras buscadas (en título, descripción o palabras clave)? */
+const matches = (m: AdminModule, query: string) => {
+  const hay = plain(`${m.title} ${m.description} ${m.keywords || ""}`);
+  return plain(query).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+};
+
+const adminModules: AdminModule[] = [
   {
     title: "Centro de Operaciones",
     href: "/centro-operaciones",
@@ -15,18 +28,21 @@ const adminModules = [
   {
     title: "Empresa y propietario",
     href: "/configuracion/empresa",
+    keywords: "negocio nombre direccion dueño telefono whatsapp correo corte",
     icon: "🏢",
     description: "Nombre del negocio y WhatsApp del dueño para cortes y listas de compras.",
   },
   {
     title: "Delivery: equivalencias guardadas",
     href: "/configuracion/delivery-equivalencias",
+    keywords: "didi uber rappi bridge",
     icon: "🔗",
     description: "Productos, ingredientes, grupos e instrucciones ignoradas de plataformas delivery.",
   },
   {
     title: "Productos",
     href: "/configuracion/productos",
+    keywords: "precios categorias menu articulos",
     icon: "🍔",
     description: "Alta, edición, precios, categorías y estaciones.",
   },
@@ -39,18 +55,21 @@ const adminModules = [
   {
     title: "Menú digital",
     href: "/configuracion/menu-digital",
+    keywords: "pedidos en linea qr horario agotado promociones",
     icon: "🌐",
     description: "Tu menú en internet y pedidos sin comisión: liga, QR de mesas, horario, agotados y ocultos.",
   },
   {
     title: "Club de clientes",
     href: "/configuracion/club",
+    keywords: "lealtad puntos sellos cashback clientes",
     icon: "⭐",
     description: "Fidelidad: puntos, sellos o cashback, regalo de bienvenida, comunidad y redes, y el QR para tu restaurante.",
   },
   {
     title: "Notificaciones",
     href: "/configuracion/notificaciones",
+    keywords: "sonido avisos alertas",
     icon: "🔔",
     description: "Sonido, veces, color y parpadeo de cada aviso: pedidos en línea, equivalencias, inventario y errores.",
   },
@@ -82,17 +101,20 @@ const adminModules = [
     title: "Reparto",
     href: "/configuracion/reparto",
     icon: "🛵",
-    description: "Tus repartidores y su WhatsApp: al salir un pedido a domicilio eliges quién lo lleva y le llega todo por WhatsApp.",
+    description: "Tus repartidores y su WhatsApp, y cómo dice el mensaje que les llega: al salir un pedido a domicilio eliges quién lo lleva y le llega todo por WhatsApp.",
+    keywords: "repartidor repa mensaje formato texto domicilio envio entrega ubicacion",
   },
   {
     title: "Sistema",
     href: "/configuracion/sistema",
+    keywords: "tema oscuro claro modo moneda idioma tactil respaldo descargar agent caja local actualizar",
     icon: "⚙️",
     description: "Modo oscuro/claro, moneda, idioma, pantalla táctil, respaldos y descargar B-POS.",
   },
   {
     title: "Mi plan",
     href: "/configuracion/plan",
+    keywords: "suscripcion pago mensualidad",
     icon: "💳",
     description: "Tu suscripción a B-POS: Basic, Pro o Max, prueba gratis y sucursales.",
   },
@@ -117,6 +139,7 @@ const adminModules = [
   {
     title: "Usuarios y seguridad",
     href: "/configuracion/usuarios",
+    keywords: "empleados pin permisos roles contraseña cajero",
     icon: "👥",
     description: "Empleados, PIN, roles y permisos.",
   },
@@ -135,18 +158,21 @@ const adminModules = [
   {
     title: "Estaciones de cocina",
     href: "/configuracion/pos",
+    keywords: "estaciones cocina parrilla freidora barra",
     icon: "👨‍🍳",
     description: "Nombre de cada estación, cuáles existen y a dónde va lo que no tiene estación.",
   },
   {
     title: "Impresoras",
     href: "/configuracion/impresoras",
+    keywords: "ticket comanda impresion termica",
     icon: "🖨️",
     description: "Asignación de impresoras por estación.",
   },
   {
     title: "Métodos de pago",
     href: "/configuracion/pagos",
+    keywords: "efectivo tarjeta transferencia cobro",
     icon: "💳",
     description: "Efectivo, Tarjeta, Uber, Didi, etc.",
   },
@@ -159,6 +185,8 @@ const adminModules = [
 ];
 
 export default function ConfiguracionPage() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
   const businessType = useBusinessType();
   const words = wordsFor(businessType);
   // Tienda o ferretería: sin lo de cocina, y "Productos" es "Artículos"
@@ -169,15 +197,37 @@ export default function ConfiguracionPage() {
         ? { ...m, title: words.products, icon: words.productsIcon, description: "Alta con código de barras, precio, costo, existencias, a granel y mayoreo." }
         : m
     );
+  const searching = query.trim() !== "";
+  const shown = searching ? modules.filter((m) => matches(m, query)) : modules;
+  // La tarjeta del administrador de la plataforma (solo la ve el dueño de B-POS)
+  const showPlatform = !searching || matches({ title: "Administrador de B-POS", href: "", icon: "", description: "negocios planes pagos uso de IA" }, query);
   return (
     <RequireRole allow={["Admin"]}>
       <AppShell
         title="Centro de Administración"
         subtitle="Administra completamente tu negocio en B-POS."
       >
+        <div className="relative mb-5">
+          <span className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-xl">🔍</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && shown.length > 0) router.push(shown[0].href);
+              if (e.key === "Escape") setQuery("");
+            }}
+            placeholder="Buscar en configuración: repartidor, impresoras, horario, usuarios…"
+            aria-label="Buscar en configuración"
+            className="w-full rounded-2xl border border-zinc-800 bg-zinc-950 py-4 pl-14 pr-5 text-lg text-white outline-none placeholder:text-zinc-500 focus:border-orange-500"
+          />
+        </div>
+        {searching && shown.length === 0 && !showPlatform && (
+          <p className="rounded-3xl border border-zinc-800 bg-zinc-950 p-6 text-zinc-400">No encontramos “{query.trim()}”. Prueba con otra palabra.</p>
+        )}
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          <PlatformAdminCard />
-          {modules.map((module) => (
+          {showPlatform && <PlatformAdminCard />}
+          {shown.map((module) => (
             <Link
               key={module.title}
               href={module.href}

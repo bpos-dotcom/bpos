@@ -1,29 +1,38 @@
 /**
  * Formato del mensaje de WhatsApp al repartidor (Configuración → Reparto).
- * El dueño lo escribe con variables entre llaves, ej. {cliente}, y lo que
- * va entre corchetes [ … ] solo sale si todas sus variables tienen algo
- * (ej. "[ · 📱 {telefono}]" o el bloque de la ubicación del negocio).
- * Además, un renglón cuyas variables salen todas vacías no se pone.
+ * El dueño lo arma en un editor con botoncitos (components/delivery/
+ * DriverTemplateEditor.tsx); aquí se guarda como texto con los datos entre
+ * llaves, ej. {cliente}, y las negritas de WhatsApp con *asteriscos*.
+ *
+ * Reglas para que nadie tenga que pensar en datos vacíos:
+ *  - Un renglón cuyos datos vienen todos vacíos no se manda ("📝 {nota}" sin nota).
+ *  - Un renglón de título (termina en ":" y no lleva datos opcionales) se va
+ *    junto con el renglón de abajo si ese no se mandó ("Ubicación del negocio:"
+ *    sin dirección del negocio).
+ *  - Compatibilidad: lo que esté entre [ corchetes ] solo sale si sus datos tienen algo.
  * Sin imports: lo usan lib/drivers.ts y lib/business-settings.ts.
  */
 
-/** Variables que se pueden usar, con lo que significan (se muestran en Configuración) */
-export const DRIVER_VARIABLES: { key: string; label: string }[] = [
-  { key: "pedido", label: "Número de pedido (Pedido #12)" },
-  { key: "negocio", label: "Nombre del negocio" },
-  { key: "productos", label: "Lo que lleva (un renglón por producto)" },
-  { key: "total", label: "Total del pedido" },
-  { key: "cobro", label: "YA PAGADO o cuánto COBRAR (con cambio)" },
-  { key: "ubicacion_negocio", label: "Liga de Google Maps del negocio" },
-  { key: "direccion_negocio", label: "Dirección del negocio (texto)" },
-  { key: "cliente", label: "Nombre del cliente" },
-  { key: "telefono", label: "Teléfono del cliente" },
-  { key: "direccion", label: "Dirección del cliente (o su liga)" },
-  { key: "referencia", label: "Referencias de la dirección" },
-  { key: "mapa_cliente", label: "Ubicación que mandó el cliente (Google Maps)" },
-  { key: "nota", label: "Nota del pedido" },
-  { key: "liga_entregado", label: "Liga para avisar entregado" },
+/** Datos que se pueden poner en el mensaje: botón del editor y lo que significan */
+export const DRIVER_VARIABLES: { key: string; label: string; hint: string }[] = [
+  { key: "pedido", label: "Pedido", hint: "Número de pedido (Pedido #12)" },
+  { key: "negocio", label: "Negocio", hint: "Nombre del negocio" },
+  { key: "productos", label: "Productos", hint: "Lo que lleva, un renglón por producto" },
+  { key: "total", label: "Total", hint: "Total del pedido" },
+  { key: "cobro", label: "Cobro", hint: "YA PAGADO o cuánto COBRAR (con cambio)" },
+  { key: "ubicacion_negocio", label: "Ubicación del negocio", hint: "Liga de Google Maps del negocio" },
+  { key: "direccion_negocio", label: "Dirección del negocio", hint: "Dirección del negocio en texto" },
+  { key: "cliente", label: "Cliente", hint: "Nombre del cliente" },
+  { key: "telefono", label: "Teléfono", hint: "Teléfono del cliente" },
+  { key: "direccion", label: "Dirección del cliente", hint: "Dirección del cliente (o su liga)" },
+  { key: "referencia", label: "Referencias", hint: "Referencias de la dirección" },
+  { key: "mapa_cliente", label: "Ubicación del cliente", hint: "Ubicación que mandó el cliente (Google Maps)" },
+  { key: "nota", label: "Nota", hint: "Nota del pedido" },
+  { key: "liga_entregado", label: "Liga de entregado", hint: "Liga para avisar que ya se entregó" },
 ];
+
+/** Datos que siempre traen algo: no hacen que un renglón se quite */
+const ALWAYS = new Set(["pedido", "negocio", "productos", "total", "cobro", "direccion"]);
 
 export const DEFAULT_DRIVER_TEMPLATE = `🛵 *{pedido} · {negocio}*
 
@@ -32,40 +41,55 @@ export const DEFAULT_DRIVER_TEMPLATE = `🛵 *{pedido} · {negocio}*
 Total: *{total}*
 {cobro}
 
-[🏪 *Ubicación del negocio ({negocio}):*
-{ubicacion_negocio}]
+🏪 *Ubicación del negocio ({negocio}):*
+{ubicacion_negocio}
 
-👤 {cliente}[ · 📱 {telefono}]
-🏠 *(Ubicación del cliente):* {direccion}[ ({referencia})]
+👤 {cliente}
+📱 {telefono}
+🏠 *(Ubicación del cliente):* {direccion}
+📌 Referencias: {referencia}
 📍 {mapa_cliente}
 📝 {nota}
 
-[✅ *Avisar entregado* (solo al entregar):
-{liga_entregado}]`;
+✅ *Avisar entregado* (solo al entregar):
+{liga_entregado}`;
 
 const VAR = /\{([a-z_]+)\}/g;
 
-/** Arma el mensaje con el formato y los valores (las variables que no existen se dejan tal cual) */
+/** Arma el mensaje con el formato y los valores (lo que no es un dato conocido se deja tal cual) */
 export function renderDriverTemplate(template: string, values: Record<string, string>) {
   const known = (key: string) => Object.prototype.hasOwnProperty.call(values, key);
-  const filled = (text: string) => text.replace(VAR, (all, key: string) => (known(key) ? values[key] : all));
+  const has = (key: string) => Boolean(values[key]?.trim());
   const vars = (text: string) => Array.from(text.matchAll(VAR), (m) => m[1]).filter(known);
+  const filled = (text: string) => text.replace(VAR, (all, key: string) => (known(key) ? values[key] : all));
 
-  // [ … ]: solo si todas sus variables tienen algo
-  const withOptional = (template || DEFAULT_DRIVER_TEMPLATE).replace(/\r\n/g, "\n").replace(/\[([^[\]]*)\]/g, (all, inner: string) => {
-    const used = vars(inner);
-    if (used.length === 0) return all;
-    return used.every((k) => values[k]?.trim()) ? inner : "";
-  });
+  const source = (template.trim() ? template : DEFAULT_DRIVER_TEMPLATE)
+    .replace(/\r\n/g, "\n")
+    // Formatos viejos con [ … ]: solo si todos sus datos tienen algo
+    .replace(/\[([^[\]]*)\]/g, (all, inner: string) => {
+      const used = vars(inner);
+      if (used.length === 0) return all;
+      return used.every(has) ? inner : "";
+    });
 
-  const lines = withOptional.split("\n").flatMap((line) => {
+  const raw = source.split("\n");
+  const keep = raw.map((line) => {
     const used = vars(line);
-    // Renglón con variables y todas vacías ("📝 {nota}" sin nota): no va
-    if (used.length > 0 && used.every((k) => !values[k]?.trim())) return [];
-    return filled(line).replace(/[ \t]+$/g, "").split("\n");
+    if (used.length === 0) return true;
+    if (used.every((k) => !has(k))) return false;
+    const optional = used.filter((k) => !ALWAYS.has(k));
+    return optional.length === 0 || optional.some(has);
+  });
+  // Título ("…:") sin datos opcionales: se va si el renglón de abajo no se mandó
+  raw.forEach((line, i) => {
+    const title = line.replace(/[\s*_~]+$/g, "").endsWith(":");
+    const optional = vars(line).filter((k) => !ALWAYS.has(k));
+    if (keep[i] && title && optional.length === 0 && raw[i + 1]?.trim() && !keep[i + 1]) keep[i] = false;
   });
 
-  return lines
+  return raw
+    .filter((_, i) => keep[i])
+    .flatMap((line) => filled(line).replace(/[ \t]+$/g, "").split("\n"))
     .filter((l, i, all) => l.trim() !== "" || (i > 0 && all[i - 1].trim() !== ""))
     .join("\n")
     .trim();
