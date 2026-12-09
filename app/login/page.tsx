@@ -8,6 +8,10 @@ import { getUsers, migrateUserPins, type SystemUser } from "@/lib/users";
 import { verifyPin } from "@/lib/pin-hash";
 import { getBusinessSettings } from "@/lib/business-settings";
 import { TopCorner } from "@/components/layout/TopCorner";
+import { ask, askText, notify } from "@/components/layout/Dialogs";
+import { signOutDevice } from "@/lib/cloud/account";
+import { flush, resetDeviceSync } from "@/lib/cloud/sync";
+import { getSupabase, isCloudConfigured } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [users, setUsers] = useState<SystemUser[]>([]);
@@ -15,6 +19,7 @@ export default function LoginPage() {
   const [pin, setPin] = useState("");
   const [checking, setChecking] = useState(false);
   const [brand, setBrand] = useState("B-POS");
+  const [account, setAccount] = useState("");
 
   useEffect(() => {
     setBrand(getBusinessSettings().businessName || "B-POS");
@@ -22,8 +27,26 @@ export default function LoginPage() {
     // Los PIN viejos (texto) se cifran aquí la primera vez
     void migrateUserPins().then(load);
     window.addEventListener("bpos:users-updated", load);
+    if (isCloudConfigured) void getSupabase().auth.getSession().then(({ data }) => setAccount(data.session?.user.email || "")).catch(() => undefined);
     return () => window.removeEventListener("bpos:users-updated", load);
   }, []);
+
+  // Cerrar la cuenta del negocio (correo) en este equipo: pide el PIN de un Admin para que
+  // un empleado no deje la caja desconectada por error
+  async function signOutAccount() {
+    const pinAdmin = await askText("PIN de un administrador para cerrar la sesión de la cuenta en este equipo", { placeholder: "PIN", password: true, ok: "Continuar" });
+    if (pinAdmin === null) return;
+    const admins = getUsers().filter((u) => u.active && u.role === "Admin");
+    let okAdmin = false;
+    for (const u of admins) if (await verifyPin(pinAdmin, u)) { okAdmin = true; break; }
+    if (!okAdmin) return notify("Ese PIN no es de un administrador.", "error");
+    if (!(await ask(`¿Cerrar la sesión de ${account} en este equipo? Para volver a entrar necesitarás el correo y la contraseña.`, { ok: "Cerrar sesión" }))) return;
+    await flush().catch(() => undefined);
+    addAuditEvent({ category: "Seguridad", action: "account.signout", description: `Se cerró la sesión de la cuenta ${account} en este equipo` });
+    await signOutDevice();
+    resetDeviceSync();
+    window.location.href = "/pos";
+  }
 
   async function login() {
     if (!selectedUser) {
@@ -106,6 +129,14 @@ export default function LoginPage() {
                 ⏱️ Checador de entrada y salida
               </Link>
             </p>
+            {account && (
+              <div className="mt-6 border-t border-zinc-800 pt-4 text-center text-xs text-zinc-500">
+                Cuenta del negocio: <b className="text-zinc-400">{account}</b>
+                <button onClick={() => void signOutAccount()} className="ml-2 font-bold text-zinc-500 underline hover:text-red-400">
+                  Cerrar sesión de la cuenta
+                </button>
+              </div>
+            )}
           </>
         ) : (
           <>
