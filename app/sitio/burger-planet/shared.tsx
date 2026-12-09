@@ -10,6 +10,7 @@ import { headers } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import type { SaleSchedule } from "@/lib/sale-schedule";
 import { MenuCloser } from "./MenuCloser";
+import { OrderButton } from "./OrderButton";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/client";
 import { normalizeDigitalMenu, type DigitalMenuSettings } from "@/lib/digital-menu";
 
@@ -92,7 +93,16 @@ export async function siteLinks() {
 
 type Links = Awaited<ReturnType<typeof siteLinks>>;
 
-export function SiteHeader({ links, active }: { links: Links; active: "inicio" | "nosotros" }) {
+/** Ligas de DiDi y Uber tal como están prendidas en el menú digital de B-POS */
+export function orderChannels(data: MenuData | null) {
+  const channels = data?.menu.design.channels;
+  return {
+    didi: channels?.didi?.on && channels.didi.url ? channels.didi.url : "",
+    uber: channels?.uber?.on && channels.uber.url ? channels.uber.url : "",
+  };
+}
+
+export function SiteHeader({ links, active, order }: { links: Links; active: "inicio" | "nosotros"; order: { didi: string; uber: string } }) {
   const homeAnchor = (id: string) => (active === "inicio" ? `#${id}` : `${links.home}#${id}`);
   const items = [
     { label: "Inicio", href: active === "inicio" ? "#inicio" : links.home, on: active === "inicio" },
@@ -116,9 +126,7 @@ export function SiteHeader({ links, active }: { links: Links; active: "inicio" |
             </a>
           ))}
         </div>
-        <a href={WA_ORDER} target="_blank" rel="noopener" className="ml-auto whitespace-nowrap rounded-full bg-orange-500 px-4 py-2 text-sm font-extrabold text-white transition hover:bg-orange-400 lg:ml-2">
-          Pedir ahora
-        </a>
+        <OrderButton menuUrl={MENU_URL} whatsapp={WA_ORDER} didi={order.didi} uber={order.uber} logo={`${ASSETS}/logo.png`} />
         <MenuCloser />
         <details data-bp-menu className="relative lg:hidden">
           <summary className="flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full text-2xl text-white [&::-webkit-details-marker]:hidden" aria-label="Abrir menú">

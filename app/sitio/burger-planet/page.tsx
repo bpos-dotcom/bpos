@@ -15,7 +15,7 @@ import { isSoldOut, publicHoursLabel } from "@/lib/digital-menu";
 import { DAY_NAMES, cleanSchedule } from "@/lib/sale-schedule";
 import {
   ADDRESS, ASSETS, CLUB_URL, EMAIL, FACEBOOK, ICONS, INSTAGRAM, MAPS_QUERY, MENU_URL, WA_ORDER, WHATSAPP_LABEL,
-  SectionTitle, SiteFooter, SiteHeader, WhatsappIcon, loadClub, loadMenu, price, siteLinks, wa, type Club, type Product,
+  SectionTitle, SiteFooter, orderChannels, SiteHeader, WhatsappIcon, loadClub, loadMenu, price, siteLinks, wa, type Club, type Product,
 } from "./shared";
 
 export const dynamic = "force-dynamic";
@@ -76,9 +76,7 @@ export default async function BurgerPlanetHome() {
   const hidden = new Set((data?.menu.hidden || []).map(String));
   const products = (data?.products || []).filter((p) => Number(p.price) > 0 && !hidden.has(String(p.id)));
   const byName = (name: string) => products.find((p) => p.name === name);
-  const channels = data?.menu.design.channels;
-  const didi = channels?.didi?.on && channels.didi.url ? channels.didi.url : "";
-  const uber = channels?.uber?.on && channels.uber.url ? channels.uber.url : "";
+  const { didi, uber } = orderChannels(data);
   const hours = data ? publicHoursLabel(data.menu) : "";
   const hero = byName("Hamburguesa Kansas City") || byName("Hamburguesa NewYork BBQ") || byName("Hamburguesa Mexicana");
 
@@ -103,7 +101,7 @@ export default async function BurgerPlanetHome() {
 
   return (
     <div className={`${poppins.className} min-h-screen bg-[#fff6ec] text-zinc-900`} style={{ colorScheme: "light" }}>
-      <SiteHeader links={links} active="inicio" />
+      <SiteHeader links={links} active="inicio" order={{ didi, uber }} />
 
       {/* Portada */}
       <section id="inicio" className="relative scroll-mt-24 overflow-hidden">
@@ -160,10 +158,10 @@ export default async function BurgerPlanetHome() {
         <section className="mx-auto max-w-6xl px-5">
           <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-3 pt-1 md:mx-0 md:grid md:grid-cols-8 md:overflow-visible md:px-0">
             {categories.map((c) => (
-              <a key={c.category} href={MENU_URL} className="group w-28 shrink-0 rounded-2xl border border-orange-100 bg-white p-2 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md md:w-auto">
+              <a key={c.category} href={MENU_URL} style={{ containerType: "inline-size" }} className="group w-28 shrink-0 overflow-hidden rounded-2xl border border-orange-100 bg-white p-2 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md md:w-auto">
                 {/* eslint-disable-next-line @next/next/no-img-element -- foto del producto */}
                 <img src={c.image} alt="" loading="lazy" className="mx-auto aspect-square w-full object-contain transition group-hover:scale-105" />
-                <span className="block text-sm font-bold">{c.label}</span>
+                <span className="block overflow-hidden whitespace-nowrap font-bold" style={{ fontSize: "min(0.875rem, 12cqw)" }}>{c.label}</span>
                 <span className="mx-auto mt-1 block h-1 w-6 rounded-full bg-orange-500" />
               </a>
             ))}

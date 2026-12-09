@@ -5,7 +5,7 @@
  */
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
-import { ASSETS, ICONS, MENU_URL, WA_ORDER, SiteFooter, SiteHeader, siteLinks } from "../shared";
+import { ASSETS, ICONS, MENU_URL, WA_ORDER, SiteFooter, SiteHeader, loadMenu, orderChannels, siteLinks } from "../shared";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +35,10 @@ const MANIFESTO = [
 ];
 
 export default async function BurgerPlanetNosotros() {
-  const links = await siteLinks();
+  const [links, data] = await Promise.all([siteLinks(), loadMenu()]);
   return (
     <div className={`${poppins.className} min-h-screen bg-[#fff6ec] text-zinc-900`} style={{ colorScheme: "light" }}>
-      <SiteHeader links={links} active="nosotros" />
+      <SiteHeader links={links} active="nosotros" order={orderChannels(data)} />
 
       {/* Encabezado */}
       <section className="mx-auto max-w-6xl px-5 pb-6 pt-12 text-center md:pt-16">
