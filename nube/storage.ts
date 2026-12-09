@@ -82,12 +82,15 @@ export async function handleStorage(request: Request, path: string, auth: Auth, 
     let contentType = request.headers.get("content-type") || "application/octet-stream";
     let cacheControl = request.headers.get("cache-control") || "";
     if (contentType.startsWith("multipart/form-data")) {
-      const form = await request.formData();
-      const file = [...form.values()].find((v): v is File => typeof v === "object" && v !== null && "arrayBuffer" in v);
+      // supabase-js pone el archivo con nombre vacío (append("", blob)) y el
+      // formData() de Workers lo rechaza: se lee el multipart a mano.
+      const parsed = parseMultipart(new Uint8Array(await request.arrayBuffer()), contentType);
+      const file = parsed.find((p) => p.filename !== null || (p.type && p.name !== "cacheControl"));
       if (!file) return fail(400, "invalid", "No viene el archivo");
-      data = await file.arrayBuffer();
+      data = file.data.slice().buffer;
       contentType = file.type || "application/octet-stream";
-      cacheControl = String(form.get("cacheControl") || cacheControl);
+      const cc = parsed.find((p) => p.name === "cacheControl");
+      if (cc) cacheControl = new TextDecoder().decode(cc.data).trim() || cacheControl;
     } else data = await request.arrayBuffer();
     if (data.byteLength > MAX_BYTES) return fail(413, "Payload too large", "El archivo pesa demasiado (máximo 10 MB).");
     await deps.bucket.put(`${bucket}/${key}`, data, { httpMetadata: { contentType, cacheControl: cacheControl || "3600" } });
@@ -107,4 +110,39 @@ export async function handleStorage(request: Request, path: string, auth: Auth, 
     return json({ message: "Successfully deleted" });
   }
   return fail(405, "method_not_allowed", "Método no permitido");
+}
+
+/** Partes de un cuerpo multipart/form-data (acepta nombres vacíos, a diferencia de request.formData()) */
+export function parseMultipart(body: Uint8Array, contentType: string): { name: string; filename: string | null; type: string; data: Uint8Array }[] {
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+  if (!m) return [];
+  const enc = new TextEncoder();
+  const delim = enc.encode(`--${(m[1] || m[2]).trim()}`);
+  const find = (from: number, needle: Uint8Array) => {
+    outer: for (let i = from; i <= body.length - needle.length; i++) {
+      for (let j = 0; j < needle.length; j++) if (body[i + j] !== needle[j]) continue outer;
+      return i;
+    }
+    return -1;
+  };
+  const crlf2 = enc.encode("\r\n\r\n");
+  const out: { name: string; filename: string | null; type: string; data: Uint8Array }[] = [];
+  let pos = find(0, delim);
+  while (pos !== -1) {
+    const start = pos + delim.length;
+    if (body[start] === 45 && body[start + 1] === 45) break; // "--": fin
+    const headEnd = find(start, crlf2);
+    if (headEnd === -1) break;
+    const head = new TextDecoder().decode(body.subarray(start, headEnd));
+    const next = find(headEnd + 4, delim);
+    if (next === -1) break;
+    let end = next;
+    if (body[end - 2] === 13 && body[end - 1] === 10) end -= 2;
+    const name = /name="([^"]*)"/i.exec(head)?.[1] ?? "";
+    const filename = /filename="([^"]*)"/i.exec(head)?.[1] ?? null;
+    const type = /content-type:\s*([^\r\n]+)/i.exec(head)?.[1].trim() ?? "";
+    out.push({ name, filename, type, data: body.subarray(headEnd + 4, end) });
+    pos = next;
+  }
+  return out;
 }
