@@ -44,6 +44,8 @@ export type BusinessSettings = {
   cutEmailEnabled: boolean;
   cutEmail: string; // "" = el correo del negocio
   cutWhatsappEnabled: boolean;
+  /** Formato del mensaje al repartidor (lib/driver-template.ts); "" = el de B-POS */
+  driverTemplate: string;
 };
 
 export type TicketSize = "normal" | "grande" | "extra";
@@ -80,6 +82,7 @@ const DEFAULT_SETTINGS: BusinessSettings = {
   cutEmailEnabled: false,
   cutEmail: "",
   cutWhatsappEnabled: true,
+  driverTemplate: "",
 };
 
 function normalizePhone(value: string) {
@@ -120,6 +123,7 @@ function normalize(parsed: Partial<BusinessSettings>): BusinessSettings {
     cutEmailEnabled: parsed.cutEmailEnabled === true,
     cutEmail: text(parsed.cutEmail, "").trim().toLowerCase().slice(0, 120),
     cutWhatsappEnabled: parsed.cutWhatsappEnabled !== false,
+    driverTemplate: text(parsed.driverTemplate, "").slice(0, 3000),
   };
 }
 

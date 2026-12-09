@@ -8,6 +8,7 @@ import { ask } from "@/components/layout/Dialogs";
 import { useEffect, useMemo, useState } from "react";
 import RequireRole from "@/components/auth/RequireRole";
 import { AppShell } from "@/components/layout/AppShell";
+import { DriverTemplateEditor } from "@/components/delivery/DriverTemplateEditor";
 import { whatsappNumber } from "@/lib/digital-menu";
 import { DRIVERS_EVENT, getDrivers, saveDrivers, type Driver } from "@/lib/drivers";
 
@@ -61,7 +62,7 @@ export default function RepartoPage() {
   return (
     <RequireRole allow={["Admin"]}>
       <AppShell title="Reparto" subtitle="Tus repartidores: al salir un pedido a domicilio eliges quién lo lleva y le llega por WhatsApp.">
-        <div className="max-w-3xl space-y-5">
+        <div className="max-w-5xl space-y-5">
           <section className="rounded-3xl border border-zinc-800 bg-zinc-950 p-6">
             <h2 className="text-lg font-black">➕ Nuevo repartidor</h2>
             <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto]">
@@ -104,6 +105,8 @@ export default function RepartoPage() {
               {drivers.length === 0 && <p className="text-sm text-zinc-500">Todavía no tienes repartidores.</p>}
             </div>
           </section>
+
+          <DriverTemplateEditor />
         </div>
       </AppShell>
     </RequireRole>

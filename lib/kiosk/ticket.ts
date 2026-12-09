@@ -48,6 +48,7 @@ export function ticketSettings(raw: unknown, businessName: string): BusinessSett
     cutEmailEnabled: false,
     cutEmail: "",
     cutWhatsappEnabled: true,
+    driverTemplate: "",
   };
 }
 
