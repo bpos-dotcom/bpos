@@ -90,8 +90,8 @@ export const WA_TEMPLATES: WaTemplate[] = [
   { name: "bpos_pedido_listo", kind: "listo", category: "UTILITY", body: "Hola {{1}}, tu pedido {{2}} de {{3}} ya está listo. ¡Te esperamos!", example: ["Martín", "#000026", "Burger Planet"] },
   { name: "bpos_pedido_en_camino", kind: "camino", category: "UTILITY", body: "Hola {{1}}, tu pedido {{2}} de {{3}} ya va en camino. ¡Gracias por tu compra!", example: ["Martín", "#000026", "Burger Planet"] },
   { name: "bpos_pedido_entregado", kind: "entregado", category: "UTILITY", body: "Hola {{1}}, tu pedido {{2}} de {{3}} fue entregado. ¡Esperamos que lo disfrutes!", example: ["Martín", "#000026", "Burger Planet"] },
-  { name: "bpos_ticket", kind: "ticket", category: "UTILITY", body: "Hola {{1}}, este es el detalle de tu pedido: {{2}}. Gracias por comprar en {{3}}.", example: ["Martín", "2 x Hamburguesa clásica - $258.00 · Total $258.00", "Burger Planet"] },
-  { name: "bpos_mensaje", kind: "general", category: "MARKETING", body: "Hola {{1}}, {{2}} Saludos de {{3}}.", example: ["Martín", "hoy tenemos 2x1 en hamburguesas de 6 a 9 pm.", "Burger Planet"] },
+  { name: "bpos_ticket", kind: "ticket", category: "UTILITY", body: "Hola {{1}}, este es el detalle de tu pedido: {{2}}. Gracias por comprar en {{3}}, ¡te esperamos pronto!", example: ["Martín", "2 x Hamburguesa clásica - $258.00 · Total $258.00", "Burger Planet"] },
+  { name: "bpos_mensaje", kind: "general", category: "MARKETING", body: "Hola {{1}}, te compartimos este aviso: {{2}} Saludos de parte de todo el equipo de {{3}}. Si tienes alguna duda, responde a este mensaje y con gusto te ayudamos.", example: ["Martín", "hoy tenemos 2x1 en hamburguesas de 6 a 9 pm.", "Burger Planet"] },
 ];
 
 export function templateFor(kind: WaKind) {
