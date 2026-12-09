@@ -17,7 +17,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { coordsFromMaps, downloadMedia, findMapsLink, mapsUrl, markRead, sendImage, sendText, type Incoming } from "@/lib/wa/meta";
-import { menuPhotos, serviceCost } from "@/lib/wa/plan";
+import { menuPhotos, serviceCost, waPhone } from "@/lib/wa/plan";
 import { accountToken, addMessage, addUsage, getContact, getUsage, messagesOf, saveContact, updateMessage, withinCap, type WaAccount, type WaContact, type WaMessage } from "@/lib/wa/store";
 import { normalizeLoyalty, welcomeLabel } from "@/lib/loyalty";
 import { scheduleLabel } from "@/lib/sale-schedule";
@@ -178,10 +178,11 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
 
   // Lo que el negocio contestó desde su celular: se guarda y el bot se calla un rato
   for (const e of incoming.echoes) {
-    const isNew = await addMessage(db, { id: e.id, business_id: b, phone: e.to, direction: "out", sender: "tu", text: e.text, created_at: e.at });
+    const to = waPhone(e.to) || e.to;
+    const isNew = await addMessage(db, { id: e.id, business_id: b, phone: to, direction: "out", sender: "tu", text: e.text, created_at: e.at });
     if (!isNew) continue;
     // Contestó una persona desde su celular: ya está atendido
-    await saveContact(db, b, e.to, { last_outbound_at: e.at, human_until: new Date(now() + HUMAN_QUIET_MS).toISOString(), last_text: e.text.slice(0, 200), unread: 0 });
+    await saveContact(db, b, to, { last_outbound_at: e.at, human_until: new Date(now() + HUMAN_QUIET_MS).toISOString(), last_text: e.text.slice(0, 200), unread: 0 });
   }
 
   // Entregado / leído / falló, y si Meta lo cobró
@@ -193,11 +194,13 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
   const replies: string[] = [];
   const handoffs: string[] = [];
   for (const m of incoming.messages) {
-    const isNew = await addMessage(db, { id: m.id, business_id: b, phone: m.from, direction: "in", sender: "cliente", kind: m.type, text: m.text, created_at: m.at, media_id: m.media?.id || "", media_type: m.media?.mime || "" });
+    // México llega como 521 + 10 dígitos, pero Meta solo deja escribirle al 52 + 10 (y así se guarda el cliente)
+    const from = waPhone(m.from) || m.from;
+    const isNew = await addMessage(db, { id: m.id, business_id: b, phone: from, direction: "in", sender: "cliente", kind: m.type, text: m.text, created_at: m.at, media_id: m.media?.id || "", media_type: m.media?.mime || "" });
     if (!isNew) continue;
 
     // Datos que se guardan solos: perfil, ubicación de WhatsApp o liga de Maps
-    const before = await getContact(db, b, m.from);
+    const before = await getContact(db, b, from);
     // Sin leer hasta que alguien abre el chat en B-POS o contesta (parpadea en el menú)
     const patch: Partial<WaContact> = { last_inbound_at: m.at, last_inbound_id: m.id, last_text: m.text.slice(0, 200), unread: (before?.unread || 0) + 1 };
     if (m.name) patch.profile_name = m.name.slice(0, 80);
@@ -214,14 +217,14 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
         if (point) Object.assign(patch, { lat: point.lat, lng: point.lng });
       }
     }
-    let contact = await saveContact(db, b, m.from, patch);
+    let contact = await saveContact(db, b, from, patch);
 
     // ¿Contesta el bot?
     const humanTalking = contact.human_until ? Date.parse(contact.human_until) > now() : false;
     if (!account.bot_enabled || contact.bot_paused || humanTalking || !deps.think || !token) continue;
 
-    const history = (await messagesOf(db, b, m.from, 16)).map((x: WaMessage) => ({ role: (x.direction === "in" ? "user" : "assistant") as "user" | "assistant", text: messageText(x) }));
-    const ctx = await businessContext(db, b, m.from);
+    const history = (await messagesOf(db, b, from, 16)).map((x: WaMessage) => ({ role: (x.direction === "in" ? "user" : "assistant") as "user" | "assistant", text: messageText(x) }));
+    const ctx = await businessContext(db, b, from);
     let answer: BotAnswerT | null = null;
     try {
       const image = m.type === "image" && m.media?.id ? await customerImage(token, m.media.id, deps.fetcher) : null;
@@ -240,7 +243,7 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
     if (answer.orderConfirmed) learned.orders = (contact.orders || 0) + 1;
     if (answer.needsReview) Object.assign(learned, { needs_review: true, review_note: answer.reviewNote.slice(0, 200) });
     if (answer.handoff) Object.assign(learned, { bot_paused: true, needs_review: true, review_note: (answer.handoffReason || answer.reviewNote || "El cliente necesita a una persona").slice(0, 200) });
-    if (Object.keys(learned).length) contact = await saveContact(db, b, m.from, learned);
+    if (Object.keys(learned).length) contact = await saveContact(db, b, from, learned);
 
     const reply = answer.reply.trim();
     if (reply) {
@@ -248,15 +251,15 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
         const used = (await getUsage(db, b)).service;
         const cost = serviceCost(used);
         if (!(await withinCap(db, account, cost))) {
-          contact = await saveContact(db, b, m.from, { needs_review: true, review_note: "El bot no contestó: se llegó al tope de gasto del mes" });
+          contact = await saveContact(db, b, from, { needs_review: true, review_note: "El bot no contestó: se llegó al tope de gasto del mes" });
           answer.handoff = true;
           throw new Error("tope de gasto");
         }
-        const sent = await sendText(token, account.phone_number_id, m.from, reply, deps.fetcher);
+        const sent = await sendText(token, account.phone_number_id, from, reply, deps.fetcher);
         const at = new Date(now()).toISOString();
-        await addMessage(db, { id: sent.id || "", business_id: b, phone: m.from, direction: "out", sender: "bot", text: reply, category: "service", cost, created_at: at });
+        await addMessage(db, { id: sent.id || "", business_id: b, phone: from, direction: "out", sender: "bot", text: reply, category: "service", cost, created_at: at });
         await addUsage(db, b, "service", cost);
-        await saveContact(db, b, m.from, { last_outbound_at: at, last_text: reply.slice(0, 200) });
+        await saveContact(db, b, from, { last_outbound_at: at, last_text: reply.slice(0, 200) });
         replies.push(reply);
         // El bot ya lo atendió: palomitas azules
         await markRead(token, account.phone_number_id, m.id, deps.fetcher);
@@ -270,11 +273,11 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
       try {
         const cost = serviceCost((await getUsage(db, b)).service);
         if (!(await withinCap(db, account, cost))) break;
-        const sent = await sendImage(token, account.phone_number_id, m.from, link, "", deps.fetcher);
+        const sent = await sendImage(token, account.phone_number_id, from, link, "", deps.fetcher);
         const at = new Date(now()).toISOString();
-        await addMessage(db, { id: sent.id || "", business_id: b, phone: m.from, direction: "out", sender: "bot", kind: "image", text: `(foto del menú ${i + 1} de ${photos.length})`, category: "service", cost, created_at: at });
+        await addMessage(db, { id: sent.id || "", business_id: b, phone: from, direction: "out", sender: "bot", kind: "image", text: `(foto del menú ${i + 1} de ${photos.length})`, category: "service", cost, created_at: at });
         await addUsage(db, b, "service", cost);
-        await saveContact(db, b, m.from, { last_outbound_at: at, last_text: "📷 Fotos del menú" });
+        await saveContact(db, b, from, { last_outbound_at: at, last_text: "📷 Fotos del menú" });
       } catch (e) {
         console.error("[B-POS] No se pudo mandar una foto del menú:", e instanceof Error ? e.message : e);
         break;
@@ -282,9 +285,9 @@ export async function handleIncoming(account: WaAccount, incoming: Incoming, dep
     }
     if (photos.length && !reply) await markRead(token, account.phone_number_id, m.id, deps.fetcher).catch(() => undefined);
     if (answer.handoff || answer.orderConfirmed) {
-      handoffs.push(m.from);
+      handoffs.push(from);
       await deps.notify?.(b, "atencion", {
-        phone: m.from,
+        phone: from,
         name: contact.name || contact.profile_name || "",
         reason: answer.handoff ? contact.review_note : "Pedido por WhatsApp",
       });
