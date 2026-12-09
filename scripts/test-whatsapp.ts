@@ -202,8 +202,9 @@ async function main() {
     return { reply: "¡Claro! Aquí está nuestro menú 👇", handoff: false, handoffReason: "", customer: { name: null, orderType: null, address: null }, orderConfirmed: false, needsReview: false, reviewNote: "", sendMenuPhotos: true };
   };
   sent.length = 0;
-  await bot.handleIncoming(account, { ...onlyMessages, messages: [{ ...p.messages[0], id: "menu1", from: "525500000001", type: "text", text: "¿me pasas el menú?", location: undefined, media: undefined }] }, { ...deps, think: photoThink });
+  await bot.handleIncoming(account, { ...onlyMessages, messages: [{ ...p.messages[0], id: "menu1", from: "5215500000001", type: "text", text: "¿me pasas el menú?", location: undefined, media: undefined }] }, { ...deps, think: photoThink });
   check("el bot sabe que hay 2 fotos del menú", photoPrompt.includes("2 fotos de su menú"));
+  check("número de México con 521: se le contesta al 52 (Meta no deja al 521)", sent.filter((x) => x.body.to).every((x) => x.body.to === "525500000001") && sent.some((x) => x.body.to === "525500000001"));
   const imgs = sent.filter((x) => x.body.type === "image");
   check("manda el texto y luego las 2 fotos del menú", sent.findIndex((x) => x.body.type === "text") < sent.findIndex((x) => x.body.type === "image") && imgs.length === 2 && (imgs[1].body.image as { link: string }).link === "https://www.bpos.com.mx/m2.jpg");
   const photoMsgs = (await store.messagesOf(db, a.businessId, "525500000001")).filter((m) => m.kind === "image" && m.sender === "bot");
