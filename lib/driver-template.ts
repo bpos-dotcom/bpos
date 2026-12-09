@@ -34,15 +34,13 @@ export const DRIVER_VARIABLES: { key: string; label: string; hint: string }[] = 
 /** Datos que siempre traen algo: no hacen que un renglón se quite */
 const ALWAYS = new Set(["pedido", "negocio", "productos", "total", "cobro", "direccion"]);
 
+/** La ubicación del negocio va al final: WhatsApp hace la vista previa (mapa) de la primera liga, y así enseña la del cliente */
 export const DEFAULT_DRIVER_TEMPLATE = `🛵 *{pedido} · {negocio}*
 
 {productos}
 
 Total: *{total}*
 {cobro}
-
-🏪 *Ubicación del negocio ({negocio}):*
-{ubicacion_negocio}
 
 👤 {cliente}
 📱 {telefono}
@@ -52,7 +50,10 @@ Total: *{total}*
 📝 {nota}
 
 ✅ *Avisar entregado* (solo al entregar):
-{liga_entregado}`;
+{liga_entregado}
+
+🏪 *Ubicación del negocio ({negocio}):*
+{ubicacion_negocio}`;
 
 const VAR = /\{([a-z_]+)\}/g;
 
