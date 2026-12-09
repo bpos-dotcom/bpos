@@ -11,6 +11,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SaleSchedule } from "@/lib/sale-schedule";
 import { MenuCloser } from "./MenuCloser";
 import { OrderButton } from "./OrderButton";
+import { HomeLogo } from "./HomeLogo";
 import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/client";
 import { normalizeDigitalMenu, type DigitalMenuSettings } from "@/lib/digital-menu";
 
@@ -115,10 +116,10 @@ export function SiteHeader({ links, active, order }: { links: Links; active: "in
   return (
     <header className="sticky top-0 z-40 px-3 pt-3">
       <nav className="mx-auto flex max-w-6xl items-center gap-3 rounded-full bg-zinc-950 px-4 py-2 shadow-xl shadow-orange-900/20">
-        <a href={links.home} className="flex shrink-0 items-center gap-2" aria-label="Burger Planet, inicio">
+        <HomeLogo href={links.home} onHome={active === "inicio"}>
           {/* eslint-disable-next-line @next/next/no-img-element -- logo del negocio */}
           <img src={`${ASSETS}/logo.png`} alt="Burger Planet" className="h-10 w-auto" />
-        </a>
+        </HomeLogo>
         <div className="ml-auto hidden items-center gap-1 text-sm font-semibold text-white lg:flex">
           {items.map((i) => (
             <a key={i.label} href={i.href} className={`rounded-full px-3 py-1.5 ${i.on ? "bg-orange-500" : "hover:bg-white/10"}`}>
