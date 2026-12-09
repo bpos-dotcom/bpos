@@ -49,6 +49,7 @@ export function ticketSettings(raw: unknown, businessName: string): BusinessSett
     cutEmail: "",
     cutWhatsappEnabled: true,
     driverTemplate: "",
+    businessMapsUrl: "",
   };
 }
 
