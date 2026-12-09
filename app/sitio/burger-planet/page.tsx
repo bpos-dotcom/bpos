@@ -80,7 +80,7 @@ export default async function BurgerPlanetHome() {
   const didi = channels?.didi?.on && channels.didi.url ? channels.didi.url : "";
   const uber = channels?.uber?.on && channels.uber.url ? channels.uber.url : "";
   const hours = data ? publicHoursLabel(data.menu) : "";
-  const hero = byName("Hamburguesa NewYork BBQ") || byName("Hamburguesa Mexicana");
+  const hero = byName("Hamburguesa Kansas City") || byName("Hamburguesa NewYork BBQ") || byName("Hamburguesa Mexicana");
 
   const categories = CATEGORIES.map((c) => {
     const list = products.filter((p) => p.category === c.category && p.image);
@@ -144,12 +144,13 @@ export default async function BurgerPlanetHome() {
               className="pointer-events-none absolute"
               style={{ inset: "1.5rem 0 0 0", borderRadius: "42% 58% 46% 54% / 50% 44% 56% 50%", background: "linear-gradient(135deg, #fb923c, #ea580c)", boxShadow: "0 25px 50px -12px rgba(249,115,22,0.35)" }}
             />
+            {/* El vaquero (Kansas City) grande y detrás de la hamburguesa */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- personaje */}
+            <img src={`${ASSETS}/vaquero.webp`} alt="" className="absolute -right-10 -top-4 w-[86%] rotate-6 drop-shadow-xl" />
             {hero?.image && (
               // eslint-disable-next-line @next/next/no-img-element -- foto del producto
               <img src={hero.image} alt={hero.name} className="absolute bottom-4 left-0 w-[78%] drop-shadow-[0_25px_25px_rgba(0,0,0,0.35)]" />
             )}
-            {/* eslint-disable-next-line @next/next/no-img-element -- personaje */}
-            <img src={`${ASSETS}/vaquero.webp`} alt="" className="absolute -right-2 top-0 w-[48%] rotate-6 drop-shadow-xl" />
           </div>
         </div>
       </section>
@@ -186,12 +187,12 @@ export default async function BurgerPlanetHome() {
                   {/* eslint-disable-next-line @next/next/no-img-element -- foto del producto */}
                   <img src={s.product!.image} alt={s.product!.name} loading="lazy" className="absolute bottom-1 left-3 w-[70%] drop-shadow-[0_14px_14px_rgba(0,0,0,0.4)] transition group-hover:scale-105" />
                   {/* eslint-disable-next-line @next/next/no-img-element -- personaje */}
-                  <img src={`${ASSETS}/${s.character}.webp`} alt="" loading="lazy" className={`absolute -right-3 -top-2 w-[46%] ${s.tilt} drop-shadow-lg transition group-hover:rotate-0`} />
+                  <img src={`${ASSETS}/${s.character}.webp`} alt="" loading="lazy" className={`absolute -right-3 -top-2 max-h-[112%] w-[46%] object-contain object-top ${s.tilt} drop-shadow-lg transition group-hover:rotate-0`} />
                 </div>
                 <div className="p-4">
                   <div className="flex items-baseline justify-between gap-2">
                     <h3 className="text-xl font-extrabold italic">{s.title}</h3>
-                    <span className="rounded-full bg-orange-100 px-2.5 py-0.5 text-sm font-extrabold text-orange-700">{price(s.product!.price)}</span>
+                    <span className="relative z-10 rounded-full bg-orange-100 px-2.5 py-0.5 text-sm font-extrabold text-orange-700">{price(s.product!.price)}</span>
                   </div>
                   {s.product!.description && <p className="mt-1 text-sm text-zinc-600">{s.product!.description.replace(/,\s*$/, ".")}</p>}
                 </div>
