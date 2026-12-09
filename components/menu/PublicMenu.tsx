@@ -305,6 +305,36 @@ function Menu({
     menuRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  // Ligas desde la página del negocio: ?categoria=Hamburguesas abre esa categoría y
+  // ?producto=<id> (o ?buscar=texto) lleva directo al producto
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (kiosk || deepLinked.current) return;
+    deepLinked.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const cat = (q.get("categoria") || "").trim().toLowerCase();
+    const productId = Number(q.get("producto"));
+    const text = (q.get("buscar") || "").trim();
+    if (!cat && !productId && !text) return;
+    const timer = window.setTimeout(() => {
+      const product = productId ? byId.get(productId) : undefined;
+      if (product) {
+        goToMenu(product.category || "Otros");
+        setSearch(product.name);
+        if (canOrder) setChoosing(product);
+        return;
+      }
+      const found = categories.find((c) => c.toLowerCase() === cat);
+      if (found) return goToMenu(found);
+      if (text) {
+        goToMenu("Todos");
+        setSearch(text);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo una vez, al abrir el menú
+  }, []);
+
   const hero = design.hero;
   const heroText = Boolean(hero.eyebrow || hero.title || hero.highlight || hero.text || hero.badges.some(Boolean));
   const heroOnImage = Boolean(hero.image);

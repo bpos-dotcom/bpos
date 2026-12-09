@@ -58,6 +58,11 @@ const CATEGORIES: { category: string; label: string; prefer?: string }[] = [
 /** Categoría del menú digital que se muestra como "Promociones" */
 const PROMO_CATEGORY = "Promociones Diarias";
 
+/** Liga al menú digital que abre ese producto (y si ya no está, lo busca por nombre) */
+function productUrl(p: Product) {
+  return `${MENU_URL}?producto=${encodeURIComponent(String(p.id))}&buscar=${encodeURIComponent(p.name)}`;
+}
+
 /** Día de la semana en Lerdo (0 = domingo); el servidor corre en UTC */
 function todayInLerdo() {
   const day = new Intl.DateTimeFormat("en-US", { timeZone: "America/Mexico_City", weekday: "short" }).format(new Date());
@@ -158,7 +163,7 @@ export default async function BurgerPlanetHome() {
         <section className="mx-auto max-w-6xl px-5">
           <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-3 pt-1 md:mx-0 md:grid md:grid-cols-8 md:overflow-visible md:px-0">
             {categories.map((c) => (
-              <a key={c.category} href={MENU_URL} style={{ containerType: "inline-size" }} className="group w-28 shrink-0 overflow-hidden rounded-2xl border border-orange-100 bg-white p-2 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md md:w-auto">
+              <a key={c.category} href={`${MENU_URL}?categoria=${encodeURIComponent(c.category)}`} style={{ containerType: "inline-size" }} className="group w-28 shrink-0 overflow-hidden rounded-2xl border border-orange-100 bg-white p-2 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md md:w-auto">
                 {/* eslint-disable-next-line @next/next/no-img-element -- foto del producto */}
                 <img src={c.image} alt="" loading="lazy" className="mx-auto aspect-square w-full object-contain transition group-hover:scale-105" />
                 <span className="block overflow-hidden whitespace-nowrap font-bold" style={{ fontSize: "min(0.875rem, 12cqw)" }}>{c.label}</span>
@@ -179,7 +184,7 @@ export default async function BurgerPlanetHome() {
           />
           <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {specials.map((s) => (
-              <article key={s.name} className="group relative overflow-hidden rounded-3xl border border-orange-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
+              <a key={s.name} href={productUrl(s.product!)} className="group relative block overflow-hidden rounded-3xl border border-orange-100 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
                 <div className="relative h-44 bg-gradient-to-br from-orange-500 to-orange-700">
                   <div className="absolute inset-0 opacity-20 [background-image:radial-gradient(white_1px,transparent_1px)] [background-size:14px_14px]" />
                   {/* eslint-disable-next-line @next/next/no-img-element -- foto del producto */}
@@ -194,7 +199,7 @@ export default async function BurgerPlanetHome() {
                   </div>
                   {s.product!.description && <p className="mt-1 text-sm text-zinc-600">{s.product!.description.replace(/,\s*$/, ".")}</p>}
                 </div>
-              </article>
+              </a>
             ))}
             <a href={MENU_URL} className="flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-orange-300 bg-orange-50 p-6 text-center font-extrabold text-orange-700 transition hover:bg-orange-100">
               <span className="text-4xl">🍔</span>
@@ -211,7 +216,7 @@ export default async function BurgerPlanetHome() {
           <SectionTitle title="Los más pedidos" text="Lo que más disfrutan nuestros clientes." />
           <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-4">
             {favorites.map((p) => (
-              <a key={String(p.id)} href={MENU_URL} className="rounded-3xl bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md">
+              <a key={String(p.id)} href={productUrl(p)} className="rounded-3xl bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md">
                 {/* eslint-disable-next-line @next/next/no-img-element -- foto del producto */}
                 <img src={p.image} alt={p.name} loading="lazy" className="mx-auto aspect-[4/3] w-full object-contain" />
                 <b className="mt-1 block text-sm">{p.name}</b>
@@ -228,7 +233,7 @@ export default async function BurgerPlanetHome() {
           <SectionTitle kicker="Promociones" title="Promociones diarias" text="Cada día tiene su promo: las de hoy están a color. Se pueden pedir directo en nuestro menú en línea." />
           <div className="mt-8 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
             {promos.map((p) => (
-              <a key={String(p.id)} href={MENU_URL} className={`relative flex flex-col rounded-3xl border border-orange-100 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md ${p.soldOut ? "opacity-60" : ""}`}>
+              <a key={String(p.id)} href={productUrl(p)} className={`relative flex flex-col rounded-3xl border border-orange-100 bg-white p-3 text-center shadow-sm transition hover:-translate-y-1 hover:shadow-md ${p.soldOut ? "opacity-60" : ""}`}>
                 <span className="absolute z-10 flex items-center gap-1.5" style={{ top: 8, left: 8, right: 8 }}>
                   <span className="shrink-0 rounded-full bg-orange-500 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-white">Promo</span>
                   <span className="truncate text-xs font-extrabold uppercase text-orange-600">{p.days.label}</span>
