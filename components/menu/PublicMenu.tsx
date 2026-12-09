@@ -316,6 +316,8 @@ function Menu({
     const productId = Number(q.get("producto"));
     const text = (q.get("buscar") || "").trim();
     if (!cat && !productId && !text) return;
+    // Las fotos de arriba siguen cargando y mueven la página: se vuelve a bajar al menú
+    const settle = () => window.setTimeout(() => menuRef.current?.scrollIntoView({ block: "start" }), 900);
     const timer = window.setTimeout(() => {
       const product = productId ? byId.get(productId) : undefined;
       if (product) {
@@ -325,10 +327,17 @@ function Menu({
         return;
       }
       const found = categories.find((c) => c.toLowerCase() === cat);
-      if (found) return goToMenu(found);
-      if (text) {
+      if (found) {
+        goToMenu(found);
+        settle();
+        return;
+      }
+      // Categoría que hoy no está en línea: se busca por su nombre ("Alitas")
+      const look = text || q.get("categoria") || "";
+      if (look.trim()) {
         goToMenu("Todos");
-        setSearch(text);
+        setSearch(look.trim());
+        settle();
       }
     }, 300);
     return () => window.clearTimeout(timer);
