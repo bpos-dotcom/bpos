@@ -8,7 +8,7 @@ import { emailCashCut } from "@/lib/cash-cut-email";
 import { addAuditEvent } from "@/lib/audit";
 import { getCurrentUser } from "@/lib/auth";
 import { getCashCloseHistory, voidCashClose, type CashCloseRecord } from "@/lib/cash-history";
-import { authorizeAdmin } from "@/lib/permissions";
+import { authorizeAdmin, requirePermission } from "@/lib/permissions";
 import { upsertOperationsAlert } from "@/lib/notifications/operationsCenter";
 import { exportCuts } from "@/lib/exports";
 import { openWhatsapp, whatsappLink } from "@/lib/whatsapp";
@@ -35,12 +35,18 @@ export default function CashHistoryPage() {
     );
   }, [history, query]);
 
-  function resend(record: CashCloseRecord) {
+  /** Reenviar un corte: con el permiso "Reenviar cortes" pasa directo; sin él, autoriza un admin con su PIN */
+  async function canResend(record: CashCloseRecord) {
+    return requirePermission(getCurrentUser(), "cash.resend", `reenviar el corte ${record.folio}`);
+  }
+
+  async function resend(record: CashCloseRecord) {
     const phone = getOwnerWhatsapp() || record.whatsappPhone;
     if (!phone) {
       alert("Configura el WhatsApp del dueño en Configuración → Empresa y propietario.");
       return;
     }
+    if (!(await canResend(record))) return;
     const message = record.cutMessage || buildFallbackMessage(record);
     openWhatsapp(whatsappLink(phone, message));
     const user = getCurrentUser();
@@ -63,6 +69,7 @@ export default function CashHistoryPage() {
       return;
     }
     if (!(await ask(`¿Enviar el corte ${record.folio} a ${to}?`, { ok: "Enviar" }))) return;
+    if (!(await canResend(record))) return;
     try {
       await emailCashCut({ folio: record.folio, message: record.cutMessage || buildFallbackMessage(record) }, to);
       const user = getCurrentUser();
@@ -183,7 +190,7 @@ export default function CashHistoryPage() {
             {record.differenceReason && <p className="mt-4 rounded-2xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-100">Motivo de diferencia: {record.differenceReason}</p>}
             <div className="mt-5 flex flex-wrap gap-3">
               <button onClick={() => setSelected(record)} className="rounded-xl bg-orange-500 px-4 py-2 font-black text-black">Ver detalle</button>
-              <button onClick={() => resend(record)} className="rounded-xl border border-green-500/40 px-4 py-2 font-black text-green-300">Reenviar WhatsApp</button>
+              <button onClick={() => void resend(record)} className="rounded-xl border border-green-500/40 px-4 py-2 font-black text-green-300">Reenviar WhatsApp</button>
               <button onClick={() => void resendEmail(record)} className="rounded-xl border border-sky-500/40 px-4 py-2 font-black text-sky-300">Enviar por correo</button>
               <button onClick={() => printRecord(record)} className="rounded-xl border border-zinc-700 px-4 py-2 font-black text-zinc-200">Imprimir</button>
               {!record.voided && (
