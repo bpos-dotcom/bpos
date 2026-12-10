@@ -52,11 +52,18 @@ export const BEEP_SOUND = "beep";
 /** Voz "recordatorio de WhatsApp" (10 dic 2026): SOLO para el aviso de pedido confirmado por
  * WhatsApp que llega a Pedidos en línea (todavía no existe; se usa al construirlo). No es para mensajes. */
 export const WA_VOICE = "/sounds/BPOS_Recordatorio_WhatsApp.mp3";
+/** Voz "solicitud de asistencia" (10 dic 2026): el bot pasó la plática a una persona */
+export const WA_HELP_VOICE = "/sounds/BPOS_Solicitud_Asistencia_WhatsApp.mp3";
+const WA_HELP_KEY = "bpos_wa_help_voice_v1";
+/** Voz "recordatorio de DiDi Food" (10 dic 2026): SOLO para pedidos de DiDi Food cuando la conexión
+ * oficial con DiDi exista (todavía no; hoy DiDi entra por el Bridge). No usar en otro aviso. */
+export const DIDI_VOICE = "/sounds/BPOS_Recordatorio_DiDi_Food.mp3";
 
 export const BUILTIN_SOUNDS = [
   { src: BEEP_SOUND, name: "Pip pip pip" },
   ...SYNTH_SOUNDS,
   { src: "/sounds/BPOS_Recordatorio_Menu_Digital.mp3", name: "Voz: Recordatorio de B-POS" },
+  { src: WA_HELP_VOICE, name: "Voz: Solicitud de asistencia (WhatsApp)" },
   { src: "/sounds/BPOS_Official_Delivery_Equivalences.wav", name: "Tono de equivalencias" },
   { src: "/sounds/BPOS_Official_Inventory_Warning.wav", name: "Tono de inventario" },
   { src: "/sounds/BPOS_Official_Critical_Error.wav", name: "Tono de error crítico" },
@@ -71,7 +78,7 @@ export const DEFAULT_ALERTS: Record<AlertKind, AlertPref> = {
   "productivity-task": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#8b5cf6", blink: true, repeat: false, every: 60 },
   "blind-inventory": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#f97316", blink: true, repeat: false, every: 60 },
   "whatsapp-message": { sound: "synth:mensaje", times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 120 },
-  "whatsapp-attention": { sound: "synth:asistencia", times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 30 },
+  "whatsapp-attention": { sound: WA_HELP_VOICE, times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 30 },
 };
 
 const KINDS = Object.keys(DEFAULT_ALERTS) as AlertKind[];
@@ -107,6 +114,16 @@ export function getNotificationSettings(): Record<AlertKind, AlertPref> {
       localStorage.setItem(WA_VOICE_KEY, "1");
       if (raw["whatsapp-message"]?.sound === WA_VOICE) {
         raw["whatsapp-message"] = { ...raw["whatsapp-message"], sound: "synth:mensaje" };
+        localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(raw));
+      }
+    }
+  } catch {}
+  // Una sola vez: quien tenía el tono de fábrica anterior de "te necesitan" pasa a la voz nueva
+  try {
+    if (!localStorage.getItem(WA_HELP_KEY)) {
+      localStorage.setItem(WA_HELP_KEY, "1");
+      if (raw["whatsapp-attention"]?.sound === "synth:asistencia") {
+        raw["whatsapp-attention"] = { ...raw["whatsapp-attention"], sound: WA_HELP_VOICE };
         localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(raw));
       }
     }
