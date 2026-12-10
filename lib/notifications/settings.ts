@@ -31,7 +31,7 @@ export type AlertPref = {
 };
 
 export const NOTIFICATION_SETTINGS_KEY = "bpos_notification_settings";
-const WA_VOICE_KEY = "bpos_wa_voice_v1";
+const WA_VOICE_KEY = "bpos_wa_voice_v2";
 export const NOTIFICATION_SETTINGS_EVENT = "bpos:notification-settings-updated";
 
 /** fixedRepeat: cada cuánto insiste lo decide el dueño en su app (Productividad), no aquí */
@@ -49,14 +49,14 @@ export const ALERT_LABELS: Record<AlertKind, { title: string; hint: string; fixe
 
 /** Pip pip pip generado por B-POS (no es un archivo) */
 export const BEEP_SOUND = "beep";
-/** Voz "recordatorio de WhatsApp" (10 dic 2026): mensajes sin leer de WhatsApp */
+/** Voz "recordatorio de WhatsApp" (10 dic 2026): SOLO para el aviso de pedido confirmado por
+ * WhatsApp que llega a Pedidos en línea (todavía no existe; se usa al construirlo). No es para mensajes. */
 export const WA_VOICE = "/sounds/BPOS_Recordatorio_WhatsApp.mp3";
 
 export const BUILTIN_SOUNDS = [
   { src: BEEP_SOUND, name: "Pip pip pip" },
   ...SYNTH_SOUNDS,
   { src: "/sounds/BPOS_Recordatorio_Menu_Digital.mp3", name: "Voz: Recordatorio de B-POS" },
-  { src: WA_VOICE, name: "Voz: Recordatorio de WhatsApp" },
   { src: "/sounds/BPOS_Official_Delivery_Equivalences.wav", name: "Tono de equivalencias" },
   { src: "/sounds/BPOS_Official_Inventory_Warning.wav", name: "Tono de inventario" },
   { src: "/sounds/BPOS_Official_Critical_Error.wav", name: "Tono de error crítico" },
@@ -70,7 +70,7 @@ export const DEFAULT_ALERTS: Record<AlertKind, AlertPref> = {
   "shift-message": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#0ea5e9", blink: true, repeat: false, every: 60 },
   "productivity-task": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#8b5cf6", blink: true, repeat: false, every: 60 },
   "blind-inventory": { sound: BEEP_SOUND, times: 1, gap: 0, color: "#f97316", blink: true, repeat: false, every: 60 },
-  "whatsapp-message": { sound: WA_VOICE, times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 120 },
+  "whatsapp-message": { sound: "synth:mensaje", times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 120 },
   "whatsapp-attention": { sound: "synth:asistencia", times: 1, gap: 0, color: "#25d366", blink: true, repeat: true, every: 30 },
 };
 
@@ -101,12 +101,12 @@ export function getNotificationSettings(): Record<AlertKind, AlertPref> {
   try {
     raw = JSON.parse(localStorage.getItem(NOTIFICATION_SETTINGS_KEY) || "{}") || {};
   } catch {}
-  // Una sola vez: quien tenía el tono de antes de fábrica (synth:mensaje) pasa a la voz nueva
+  // Una sola vez: la voz de WhatsApp quedó por error en Mensaje de WhatsApp (PR #386); regresa al tono de siempre
   try {
     if (!localStorage.getItem(WA_VOICE_KEY)) {
       localStorage.setItem(WA_VOICE_KEY, "1");
-      if (raw["whatsapp-message"]?.sound === "synth:mensaje") {
-        raw["whatsapp-message"] = { ...raw["whatsapp-message"], sound: WA_VOICE };
+      if (raw["whatsapp-message"]?.sound === WA_VOICE) {
+        raw["whatsapp-message"] = { ...raw["whatsapp-message"], sound: "synth:mensaje" };
         localStorage.setItem(NOTIFICATION_SETTINGS_KEY, JSON.stringify(raw));
       }
     }
