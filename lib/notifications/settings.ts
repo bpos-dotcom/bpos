@@ -58,6 +58,10 @@ const WA_HELP_KEY = "bpos_wa_help_voice_v1";
 /** Voz "recordatorio de DiDi Food" (10 dic 2026): SOLO para pedidos de DiDi Food cuando la conexión
  * oficial con DiDi exista (todavía no; hoy DiDi entra por el Bridge). No usar en otro aviso. */
 export const DIDI_VOICE = "/sounds/BPOS_Recordatorio_DiDi_Food.mp3";
+/** Voces de Rappi y Uber Eats (10 dic 2026): igual que DIDI_VOICE, SOLO para cuando exista la
+ * conexión oficial con cada app. No usar en otro aviso. */
+export const RAPPI_VOICE = "/sounds/BPOS_Recordatorio_Rappi.mp3";
+export const UBER_VOICE = "/sounds/BPOS_Recordatorio_Uber_Eats.mp3";
 
 export const BUILTIN_SOUNDS = [
   { src: BEEP_SOUND, name: "Pip pip pip" },
