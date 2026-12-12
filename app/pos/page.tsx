@@ -27,7 +27,7 @@ import { getAdminProducts } from "@/lib/admin";
 import { DIGITAL_MENU_EVENT, categoryOffMenu, getDigitalMenu, saveDigitalMenu, sortCategories, sortProducts } from "@/lib/digital-menu";
 import { getCurrentUser, CurrentUser } from "@/lib/auth";
 import { requirePermissionOrAdmin } from "@/lib/permissions";
-import { printSale, saleStations } from "@/lib/bridge/sale-tickets";
+import { printSale, saleStations, type SaleForTickets } from "@/lib/bridge/sale-tickets";
 import { clearDrawerSuspect, drawerShouldOpen } from "@/lib/cash-drawer";
 import { paidShiftTag } from "@/lib/cash-register";
 import { openCashDrawer } from "@/lib/localService";
@@ -49,6 +49,7 @@ import { cancelSale, isCancelled } from "@/lib/sale-cancel";
 import { useTerminalCharge } from "@/components/payments/TerminalCharge";
 import { branchUsesTerminal } from "@/lib/mp/client";
 import { DispatchModal } from "@/components/delivery/DispatchModal";
+import { ReprintDialog } from "@/components/print/ReprintDialog";
 import { assignDriverToSale, dispatchLines, driverWhatsappLink, type DispatchInfo } from "@/lib/drivers";
 import {
   allocateShiftOrderNumber,
@@ -131,6 +132,11 @@ function PosScreen() {
   const terminal = useTerminalCharge();
   // Pedido a domicilio cobrado: elegir repartidor
   const [dispatch, setDispatch] = useState<{ info: DispatchInfo; saleId: number } | null>(null);
+  /** Último pedido a domicilio: por si el WhatsApp al repartidor no se mandó, se reenvía desde aquí */
+  const [lastDelivery, setLastDelivery] = useState<{ info: DispatchInfo; saleId: number } | null>(null);
+  /** No salió algo al cobrar: aquí mismo se reimprime o se reenvía al repartidor (sin ir al historial) */
+  const [afterSaleIssue, setAfterSaleIssue] = useState<{ sale: SavedOrder; message: string } | null>(null);
+  const [reprintSale, setReprintSale] = useState<SavedOrder | null>(null);
   /** Socio del club elegido para esta venta */
   const [clubMember, setClubMember] = useState<ClubMember | null>(null);
   /** Último WhatsApp con el que se buscó socio (para no repetir) */
@@ -425,7 +431,7 @@ function PosScreen() {
     discountInventoryByOrder(next.inventoryId(order.id), cart);
     void printSale({ ...updated, items: newItems }, { stations: retail ? [] : saleStations({ ...updated, items: newItems }), customer: false }, true)
       .then((failed) => {
-        if (failed.length) notify(`${order.details.table ? "Ronda mandada" : "Productos agregados"}, pero no salió en: ${failed.join(" · ")}. Reimprime desde Historial de pedidos.`, "error");
+        if (failed.length) setAfterSaleIssue({ sale: updated, message: `${order.details.table ? "Ronda mandada" : "Productos agregados"}, pero no salió en: ${failed.join(" · ")}. Revisa la impresora y reimprime.` });
       })
       .catch(() => notify(`${order.details.table ? "Ronda guardada" : "Productos agregados"}, pero B-POS no pudo imprimir. Revisa que B-POS Agent esté conectado.`, "error"));
     const number = formatOrderNumber(updated as SavedOrder & { localOrderNumber?: number });
@@ -1008,9 +1014,9 @@ function PosScreen() {
     // Comandas por estación y ticket del cliente en Caja, directo a las térmicas
     void printSale(newOrder, { stations: retail ? [] : saleStations(newOrder), customer: true, drawer: drawerWanted && !drawerOpened }, false)
       .then((failed) => {
-        if (failed.length) notify(`${data.pending ? "Pedido mandado a espera" : "Pedido cobrado"}, pero no salió en: ${failed.join(" · ")}. Revisa Configuración → Impresoras o reimprime desde Historial de pedidos.`, "error");
+        if (failed.length) setAfterSaleIssue({ sale: newOrder, message: `${data.pending ? "Pedido mandado a espera" : "Pedido cobrado"}, pero no salió en: ${failed.join(" · ")}. Revisa la impresora y reimprime.` });
       })
-      .catch(() => notify(`${data.pending ? "Pedido mandado a espera" : "Pedido cobrado"}, pero B-POS no pudo imprimir. Revisa que B-POS Agent esté conectado en la computadora de las impresoras y reimprime desde Historial de pedidos.`, "error"));
+      .catch(() => setAfterSaleIssue({ sale: newOrder, message: `${data.pending ? "Pedido mandado a espera" : "Pedido cobrado"}, pero B-POS no pudo imprimir. Revisa que B-POS Agent esté conectado en la computadora de las impresoras y reimprime.` }));
     sideStep("bitácora", () => addAuditEvent({ category: "Venta", action: "sale.created", description: `${currentUser?.name || "Usuario"} creó Pedido #${formatOrderNumber(newOrder)} por ${total.toFixed(2)}`, userId: currentUser?.id ? String(currentUser.id) : undefined, userName: currentUser?.name, entityId: String(newOrder.id), metadata: { total, paymentMethod: data.paymentMethod, discount: data.discount, shiftSessionId: sequence.shiftSessionId } }));
     // Si antes se cerró un cobro de esta cuenta con el cajón abierto, no era sospechoso (se guardó en espera o se cobró)
     sideStep("cajón", () => void clearDrawerSuspect(total, data.pending ? "espera" : "cobro", { key: cartKey, folio: formatOrderNumber(newOrder) }).catch(() => undefined));
@@ -1033,6 +1039,7 @@ function PosScreen() {
           total,
           payment: data.pending ? { paid: false, method: data.paymentMethod, amount: total } : { paid: true, method: data.paymentMethod },
       };
+      setLastDelivery({ info, saleId: newOrder.id });
       if (data.driver) {
         // Repartidor elegido al cobrar: se le manda el pedido por WhatsApp de una vez
         const driver = data.driver;
@@ -1094,6 +1101,40 @@ function PosScreen() {
       />
       {terminal.modal}
       {dispatch && <DispatchModal info={dispatch.info} saleId={dispatch.saleId} onClose={() => setDispatch(null)} />}
+      {reprintSale && <ReprintDialog sale={reprintSale as unknown as SaleForTickets} onClose={() => setReprintSale(null)} />}
+      {afterSaleIssue && (
+        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/80 p-4" onClick={() => setAfterSaleIssue(null)}>
+          <div className="w-full max-w-md rounded-3xl border border-red-500/60 bg-zinc-950 p-6" onClick={(e) => e.stopPropagation()}>
+            <p className="text-sm font-black text-red-400">⚠️ Pedido #{formatOrderNumber(afterSaleIssue.sale)}</p>
+            <p className="mt-2 text-white">{afterSaleIssue.message}</p>
+            <div className="mt-5 space-y-2">
+              <button
+                onClick={() => {
+                  setReprintSale(afterSaleIssue.sale);
+                  setAfterSaleIssue(null);
+                }}
+                className="w-full rounded-2xl bg-orange-500 py-3 font-black text-black"
+              >
+                🖨️ Reimprimir
+              </button>
+              {lastDelivery?.saleId === afterSaleIssue.sale.id && (
+                <button
+                  onClick={() => {
+                    setDispatch(lastDelivery);
+                    setAfterSaleIssue(null);
+                  }}
+                  className="w-full rounded-2xl border border-orange-500 py-3 font-black text-orange-300"
+                >
+                  🛵 Reenviar al repartidor
+                </button>
+              )}
+              <button onClick={() => setAfterSaleIssue(null)} className="w-full rounded-2xl border border-zinc-700 py-3 font-black">
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {tablesOpen && (
         <TablesModal
           tables={tables}
@@ -1447,6 +1488,11 @@ function PosScreen() {
             </section>
           )}
 
+          {lastDelivery && (
+            <button onClick={() => setDispatch(lastDelivery)} className="block w-full rounded-3xl border border-orange-500/60 bg-zinc-950 p-4 text-center text-sm font-black text-orange-300 hover:border-orange-500">
+              🛵 Reenviar al repartidor · {lastDelivery.info.title}
+            </button>
+          )}
           <a href="/historial" className="block rounded-3xl border border-zinc-800 bg-zinc-950 p-5 text-center text-sm font-black text-orange-400 hover:border-orange-500">
             📋 Historial de pedidos · reimprimir, WhatsApp, cambiar pago o cancelar →
           </a>
