@@ -286,6 +286,62 @@ CREATE INDEX IF NOT EXISTS bpos_loyalty_movements_i0 ON bpos_loyalty_movements (
 
 CREATE UNIQUE INDEX IF NOT EXISTS bpos_loyalty_movements_i1 ON bpos_loyalty_movements (account_id, kind, ref) WHERE ref <> '';
 
+CREATE TABLE IF NOT EXISTS bpos_promo_batches (
+  id TEXT NOT NULL,
+  business_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'stickers',
+  quantity INTEGER NOT NULL DEFAULT 0,
+  width REAL NOT NULL DEFAULT 5,
+  height REAL NOT NULL DEFAULT 3,
+  round INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (id),
+  CHECK (kind IN ('stickers', 'ticket'))
+);
+
+CREATE INDEX IF NOT EXISTS bpos_promo_batches_i0 ON bpos_promo_batches (business_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS bpos_promo_codes (
+  code TEXT NOT NULL,
+  business_id TEXT NOT NULL,
+  batch_id TEXT NOT NULL,
+  scans INTEGER NOT NULL DEFAULT 0,
+  first_scan_at TEXT,
+  account_id TEXT,
+  activated_at TEXT,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (code)
+);
+
+CREATE INDEX IF NOT EXISTS bpos_promo_codes_i0 ON bpos_promo_codes (batch_id);
+
+CREATE INDEX IF NOT EXISTS bpos_promo_codes_i1 ON bpos_promo_codes (business_id);
+
+CREATE TABLE IF NOT EXISTS bpos_promo_coupons (
+  id TEXT NOT NULL,
+  business_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  cuponera_id TEXT NOT NULL,
+  coupon_id TEXT NOT NULL,
+  code TEXT NOT NULL DEFAULT '',
+  batch_id TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL DEFAULT '',
+  data TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  used_at TEXT,
+  used_channel TEXT NOT NULL DEFAULT '',
+  used_ref TEXT NOT NULL DEFAULT '',
+  used_by TEXT NOT NULL DEFAULT '',
+  order_id TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (id),
+  UNIQUE (account_id, cuponera_id, coupon_id)
+);
+
+CREATE INDEX IF NOT EXISTS bpos_promo_coupons_i0 ON bpos_promo_coupons (business_id, batch_id);
+
 CREATE TABLE IF NOT EXISTS bpos_menu_links (
   slug TEXT NOT NULL,
   business_id TEXT NOT NULL,

@@ -37,6 +37,7 @@ import { checkCoupon, countCouponUse } from "@/lib/coupons";
 import { ClubPanel } from "@/components/club/ClubPanel";
 import { getLoyalty } from "@/lib/loyalty";
 import { claimWelcomeGift, earnLoyalty, offerClubWhatsapp, findMembers, redeemLoyalty, type ClubMember } from "@/lib/loyalty-pos";
+import { COUPON_LINE, couponIdOfLine, isCouponLineId, redeemPromoCoupon } from "@/lib/club-promos";
 import { BackButton } from "@/components/layout/BackButton";
 import { TablesModal } from "@/components/pos/TablesModal";
 import { getTables, openTableOrder, TABLES_EVENT, tableLabel, type Table } from "@/lib/tables";
@@ -479,7 +480,7 @@ function PosScreen() {
 
   /** Mayoreo: el precio de cada pieza según cuántas lleva */
   function repriced(item: CartItem): CartItem {
-    if (!item.wholesale || item.modifiers?.length || item.parts?.length || cartLineId(item).endsWith("|regalo")) return item;
+    if (!item.wholesale || item.modifiers?.length || item.parts?.length || cartLineId(item).endsWith("|regalo") || isCouponLineId(cartLineId(item))) return item;
     const base = products.find((p) => p.id === item.id);
     return base ? { ...item, price: unitPriceFor(base, item.quantity) } : item;
   }
@@ -548,7 +549,7 @@ function PosScreen() {
   /** Se le pueden cambiar las opciones: su producto las tiene (no el regalo ni lo de granel) */
   function canEditOptions(item: CartItem) {
     const id = cartLineId(item);
-    if (id.endsWith("|regalo") || id.includes("|g:")) return false;
+    if (id.endsWith("|regalo") || isCouponLineId(id) || id.includes("|g:")) return false;
     const product = products.find((p) => Number(p.id) === Number(item.id));
     return Boolean(product && needsChoices(product, products));
   }
@@ -608,8 +609,35 @@ function PosScreen() {
   }
   const welcomeInCart = cart.some((i) => cartLineId(i).endsWith("|regalo"));
 
+  /** Cupón de la cuponera del club: el producto a $0, un renglón por cupón (se canjea al cobrar) */
+  function addCouponLine(coupon: { id: string; name: string }, productId: number) {
+    const product = products.find((p) => Number(p.id) === Number(productId));
+    if (!product) return alert("El producto del cupón ya no existe: revisa Configuración → Club → Promocionales.");
+    const { parts, modifiers, ownTicket, extraStations } = buildSelection(product, products);
+    const lineId = `${lineIdFor(product.id, parts, modifiers)}${COUPON_LINE}${coupon.id}`;
+    setCart((current) =>
+      current.some((i) => couponIdOfLine(cartLineId(i)) === coupon.id)
+        ? current
+        : [
+            ...current,
+            {
+              ...product,
+              price: 0,
+              quantity: 1,
+              lineId,
+              comment: `🎟️ Cupón del club: ${coupon.name}`,
+              ...(parts?.length ? { parts, ownTicket } : {}),
+              ...(modifiers?.length ? { modifiers } : {}),
+              ...(extraStations?.length ? { extraStations } : {}),
+            },
+          ]
+    );
+  }
+  const couponsInCart = cart.map((i) => couponIdOfLine(cartLineId(i))).filter(Boolean);
+  const couponCartLines = cart.map((i) => ({ category: i.category || "", quantity: i.quantity, coupon: isCouponLineId(cartLineId(i)) || cartLineId(i).endsWith("|regalo") }));
+
   function increaseQuantity(lineId: string) {
-    if (lineId.endsWith("|regalo") || lineId.includes("|g:")) return; // el regalo es uno solo; a granel se vuelve a pesar
+    if (lineId.endsWith("|regalo") || isCouponLineId(lineId) || lineId.includes("|g:")) return; // el regalo y cada cupón son uno solo; a granel se vuelve a pesar
     setCart((currentCart) =>
       currentCart.map((item) =>
         cartLineId(item) === lineId ? repriced({ ...item, quantity: item.quantity + 1 }) : item
@@ -949,6 +977,14 @@ function PosScreen() {
         }
       })();
     }
+    // Cupones de la cuponera: se canjean (un solo uso)
+    for (const item of cart) {
+      const couponId = couponIdOfLine(cartLineId(item));
+      if (!couponId) continue;
+      void redeemPromoCoupon(couponId, `Pedido #${formatOrderNumber(newOrder)}`, currentUser?.name || "").catch((e) =>
+        alert(`Venta guardada, pero no se pudo canjear el cupón "${item.name}": ${e instanceof Error ? e.message : "sin internet"}`)
+      );
+    }
     // Regalo de bienvenida en el pedido: queda registrado para que no se dé otra vez
     const gift = clubMember?.member ? cart.find((i) => cartLineId(i).endsWith("|regalo")) : undefined;
     if (gift && clubMember) {
@@ -1282,6 +1318,9 @@ function PosScreen() {
               member={clubMember}
               welcomeInCart={welcomeInCart}
               onWelcomeGift={addWelcomeGift}
+              cartLines={couponCartLines}
+              couponsInCart={couponsInCart}
+              onUseCoupon={addCouponLine}
               onChange={(m) => {
                 setClubMember(m);
                 // Al encontrar al socio, sus datos llenan Cliente y WhatsApp (si están vacíos)

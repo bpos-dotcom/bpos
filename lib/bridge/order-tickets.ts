@@ -5,9 +5,12 @@ import type { BusinessSettings } from "@/lib/business-settings";
 import type { OrderInterpretation } from "@/lib/bridge/interpret-order";
 import { buildDeliveryTicket, ticketStations, type DeliveryTicket } from "@/lib/bridge/delivery-ticket";
 import { stationsByLine } from "@/lib/bridge/station-routing";
-import { bagTicketHtml, stationTicketHtml, type PaperWidth } from "@/lib/bridge/ticket-html";
+import { bagTicketHtml, stationTicketHtml, type PaperWidth, type TicketQr } from "@/lib/bridge/ticket-html";
 import { ticketBrandName } from "@/lib/brands";
-import { ticketQrFor } from "@/lib/ticket-layout";
+import { ticketLayoutKind, ticketQrFor } from "@/lib/ticket-layout";
+import { getClubPromos, promoCodeUrl, promosActive, takeTicketCode } from "@/lib/club-promos";
+import { deviceAccount } from "@/lib/cloud/devices";
+import { loadCloudAccount } from "@/lib/cloud/account";
 
 export type OrderTicket = { target: KitchenStation | "Caja"; html: string; /** Cobro en efectivo: el Agent abre el cajón de dinero de la impresora de Caja */ drawer?: boolean };
 
@@ -24,6 +27,27 @@ export function paperWidth(): PaperWidth {
 export async function qrSvg(text: string) {
   if (!text.trim()) return "";
   return QRCode.toString(text.trim(), { type: "svg", margin: 0, errorCorrectionLevel: "M" });
+}
+
+/**
+ * QR del ticket del cliente: el de siempre y, si la cuponera del club va en el
+ * ticket, un QR único (reemplaza al de siempre, van los dos o uno solo que
+ * lleva a la página unificada). Sin códigos guardados ni internet: el de siempre.
+ */
+export async function customerTicketQrs(ticket: { kind?: string; platform: string }, settings: BusinessSettings): Promise<TicketQr[]> {
+  const base = ticketQrFor(ticket, settings);
+  const baseList: TicketQr[] = base.text ? [{ svg: await qrSvg(base.text), caption: base.caption }] : [];
+  const promos = getClubPromos();
+  if (!promos.ticket.on || !promosActive(promos) || !promos.ticket.kinds.includes(ticketLayoutKind(ticket))) return baseList;
+  let businessId = deviceAccount()?.businessId || "";
+  if (!businessId) {
+    const acc = await loadCloudAccount().catch(() => null);
+    businessId = acc?.status === "ready" ? acc.businessId : "";
+  }
+  const code = businessId ? await takeTicketCode(businessId) : "";
+  if (!code) return baseList;
+  const promo: TicketQr = { svg: await qrSvg(promoCodeUrl(code)), caption: promos.ticket.caption };
+  return promos.ticket.mode === "both" ? [...baseList, promo] : [promo];
 }
 
 /**
@@ -56,7 +80,7 @@ export async function buildOrderTickets(
     html: stationTicketHtml(ticket, station, settings, paper),
   }));
   if (settings.bagTicketEnabled) {
-    tickets.push({ target: "Caja", html: bagTicketHtml(ticket, settings, await qrSvg(ticketQrFor(ticket, settings).text), paper) });
+    tickets.push({ target: "Caja", html: bagTicketHtml(ticket, settings, await customerTicketQrs(ticket, settings), paper) });
   }
   return { ticket, tickets };
 }

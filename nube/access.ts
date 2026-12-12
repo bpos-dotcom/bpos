@@ -88,6 +88,10 @@ const AUTHENTICATED: Record<string, Partial<Record<Cmd, Rule>>> = {
   bpos_agents: { select: { using: MEMBER() }, update: { using: MEMBER(), check: isMember }, delete: { using: MEMBER() } },
   bpos_loyalty_members: { select: { using: MEMBER() } },
   bpos_loyalty_movements: { select: { using: MEMBER() } },
+  // Cuponera: se lee desde la caja; se escribe solo con las funciones (nube/rpc/promo.ts)
+  bpos_promo_batches: { select: { using: MEMBER() } },
+  bpos_promo_codes: { select: { using: MEMBER() } },
+  bpos_promo_coupons: { select: { using: MEMBER() } },
   bpos_menu_links: { select: { using: MEMBER() } },
   bpos_customer_accounts: { select: { using: MEMBER() } },
   bpos_waiter_devices: { select: { using: MEMBER() } },

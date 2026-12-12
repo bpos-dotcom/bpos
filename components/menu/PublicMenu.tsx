@@ -46,6 +46,7 @@ import { bestPromotion, promoLabel, visiblePromotions } from "@/lib/promotions";
 import { getSupabase } from "@/lib/supabase/client";
 import { AddressMap } from "@/components/menu/AddressMap";
 import { AccountSheet, callAccount, useCustomer, type Customer, type CustomerOrder } from "@/components/menu/CustomerAccount";
+import { CheckoutCoupons, CouponBadge, CouponsPopup, LoginCouponsBanner, confirmCoupons, couponCheck, isCouponLine, releaseCoupons, reserveCoupons, useClubCoupons, type ClubCoupons } from "@/components/menu/ClubCoupons";
 import { InstallApp } from "@/components/menu/InstallApp";
 import { KioskCheckout } from "@/components/menu/KioskCheckout";
 import { ReservationSheet } from "@/components/menu/ReservationSheet";
@@ -229,6 +230,20 @@ function Menu({
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountStart, setAccountStart] = useState<"entrar" | "registro">("entrar");
   const [reorderNote, setReorderNote] = useState("");
+  /** Cuponera del club: banner sin sesión, aviso y regalito con sesión (no en el kiosco) */
+  const clubCoupons = useClubCoupons(data.slug, customer.token, !kiosk);
+  const onlineCoupons = clubCoupons.available.filter((c) => c.online);
+  const [couponsPopup, setCouponsPopup] = useState(false);
+  const couponsSeenKey = `cupones-aviso:${data.slug}:${customer.account?.id || ""}`;
+  useEffect(() => {
+    if (!clubCoupons.available.length || !customer.account) return;
+    try {
+      if (sessionStorage.getItem(couponsSeenKey)) return;
+      sessionStorage.setItem(couponsSeenKey, "1");
+    } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- aviso una vez por visita al llegar sus cupones
+    setCouponsPopup(true);
+  }, [clubCoupons.available.length, customer.account, couponsSeenKey]);
   const menuRef = useRef<HTMLDivElement>(null);
   /** Recuadro deslizante del menú */
   const boxRef = useRef<HTMLDivElement>(null);
@@ -534,12 +549,22 @@ function Menu({
           {count > 0 && (
             <button onClick={() => setCheckout(true)} className="rounded-full px-4 py-2 text-sm font-black text-white" style={{ background: color }}>
               🛒 {count} · {money(total)}
+              <CouponBadge count={onlineCoupons.length} />
             </button>
           )}
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-32">
+        {!kiosk && clubCoupons.active && !customer.account && (
+          <LoginCouponsBanner
+            color={color}
+            onLogin={() => {
+              setAccountStart("entrar");
+              setAccountOpen(true);
+            }}
+          />
+        )}
         {menu.notice && <p className="mt-4 rounded-2xl px-4 py-3 text-sm font-bold text-white" style={{ background: color }}>{menu.notice}</p>}
         {!kiosk && visiblePromotions(menu.promotions).length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2" data-promos>
@@ -772,11 +797,25 @@ function Menu({
       {count > 0 && !checkout && (
         <div className="fixed inset-x-0 bottom-0 z-30 p-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
           <button onClick={() => setCheckout(true)} className="mx-auto flex w-full max-w-3xl items-center justify-between rounded-2xl px-5 py-4 text-lg font-black text-white shadow-xl" style={{ background: color }}>
-            <span>Ver mi pedido ({count})</span>
+            <span>
+              Ver mi pedido ({count})
+              <CouponBadge count={onlineCoupons.length} />
+            </span>
             <span>{money(total)}</span>
           </button>
         </div>
       )}
+
+      {count === 0 && !checkout && onlineCoupons.length > 0 && (
+        <button onClick={() => setCouponsPopup(true)} className="fixed bottom-4 right-4 z-30 flex items-center gap-2 rounded-full px-4 py-3 font-black text-white shadow-xl" style={{ background: color, marginBottom: "env(safe-area-inset-bottom)" }}>
+          <span className="relative flex">
+            <span className="absolute inset-0 animate-ping rounded-full bg-yellow-300 opacity-70" />
+            <span className="relative">🎁</span>
+          </span>
+          Tienes {onlineCoupons.length} {onlineCoupons.length === 1 ? "cupón" : "cupones"}
+        </button>
+      )}
+      {couponsPopup && <CouponsPopup coupons={clubCoupons.available} color={color} onClose={() => setCouponsPopup(false)} />}
 
       {choosing && (
         <ChoiceSheet
@@ -816,6 +855,7 @@ function Menu({
           cart={cart}
           setCart={setCart}
           customer={customer}
+          clubCoupons={clubCoupons}
           closed={!canOrderNow}
           notice={reorderNote}
           onNeedAccount={(start) => {
@@ -1014,6 +1054,7 @@ function Checkout({
   cart,
   setCart,
   customer,
+  clubCoupons,
   closed,
   notice,
   onNeedAccount,
@@ -1026,6 +1067,8 @@ function Checkout({
   cart: CartLine[];
   setCart: React.Dispatch<React.SetStateAction<CartLine[]>>;
   customer: Customer;
+  /** Cuponera del club del cliente (con su sesión) */
+  clubCoupons?: ClubCoupons;
   /** El negocio está cerrado: solo se puede programar */
   closed: boolean;
   /** Aviso de "Pedir otra vez" (lo que ya no hay) */
@@ -1180,6 +1223,7 @@ function Checkout({
   const belowMin = menu.minOrder > 0 && subtotal < menu.minOrder;
 
   function qty(key: string, delta: number) {
+    if (key.startsWith("cupon:") && delta > 0) return; // cada cupón es uno solo
     setCart((c) => c.map((l) => (l.key === key ? { ...l, quantity: stepQty(l, delta) } : l)).filter((l) => l.quantity > 0));
   }
 
@@ -1209,7 +1253,7 @@ function Checkout({
       ...(payment === "Efectivo" && Number(cashWith) > 0 ? { cashWith: Number(cashWith) } : {}),
       note: note.trim().slice(0, 200),
       ...(scheduledFor ? { scheduledFor } : {}),
-      lines: cart.map(({ productId, name: n, quantity, unitPrice, picks, summary, comment, unit }) => ({ productId, name: n, quantity, unitPrice, picks, summary, ...(comment ? { comment } : {}), ...(unit ? { unit } : {}) })),
+      lines: cart.map(({ productId, name: n, quantity, unitPrice, picks, summary, comment, unit, clubCoupon }) => ({ productId, name: n, quantity, unitPrice, picks, summary, ...(comment ? { comment } : {}), ...(unit ? { unit } : {}), ...(clubCoupon ? { clubCoupon } : {}) })),
       subtotal,
       deliveryFee: fee,
       ...(quote ? { deliveryQuote: true } : {}),
@@ -1217,10 +1261,31 @@ function Checkout({
       ...(promo ? { promo: { id: promo.promo.id, name: promoLabel(promo.promo), discount: promo.discount, ...(promo.freeShipping ? { freeShipping: true } : {}) } } : {}),
       total,
     };
+    // Cupones del club: se revisan y se apartan antes de mandar (si algo falla, regresan)
+    const couponIds = cart.filter(isCouponLine).map((l) => l.clubCoupon?.id || "").filter(Boolean);
+    if (couponIds.length) {
+      if (!customer.token) return setError("Entra a tu cuenta para usar tus cupones del club.");
+      for (const id of couponIds) {
+        const c = clubCoupons?.coupons.find((x) => x.id === id);
+        const check = c ? couponCheck(c, cart, data.products) : { ok: false as const, reason: "Ese cupón ya no está disponible." };
+        if (!check.ok) return setError(`${c?.name || "Cupón"}: ${check.reason}`);
+      }
+    }
     setSending(true);
+    let reserved = false;
     try {
+      if (couponIds.length) {
+        await reserveCoupons(slug, customer.token, couponIds, cart, data.products);
+        reserved = true;
+      }
       const { data: placed, error: e } = await getSupabase().rpc("bpos_menu_place_order", { p_slug: slug, p_order: order });
       if (e) throw new Error(e.message);
+      if (reserved) {
+        reserved = false;
+        void confirmCoupons(slug, customer.token, couponIds, (placed as Placed).id, (placed as Placed).token)
+          .catch(() => undefined)
+          .finally(() => void clubCoupons?.refresh());
+      }
       try {
         localStorage.setItem("bpos_menu_customer", JSON.stringify({ name: order.customer.name, phone: order.customer.phone, address: order.customer.address }));
       } catch {}
@@ -1242,6 +1307,7 @@ function Checkout({
       }
       onPlaced(p);
     } catch (e) {
+      if (reserved) void releaseCoupons(slug, customer.token, couponIds).catch(() => undefined);
       setError(e instanceof Error ? e.message : "No se pudo enviar el pedido. Intenta de nuevo.");
     } finally {
       setSending(false);
@@ -1425,6 +1491,15 @@ function Checkout({
           Nota para el negocio (opcional)
           <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} className={field} />
         </label>
+
+        {clubCoupons && customer.account && (
+          <CheckoutCoupons coupons={clubCoupons.available.filter((c) => c.online)} cart={cart} setCart={setCart} products={data.products} color={color} />
+        )}
+        {clubCoupons?.active && !customer.account && (
+          <button onClick={() => onNeedAccount("entrar")} className="mt-4 w-full rounded-2xl border-2 px-3 py-2 text-left text-sm font-bold" style={{ borderColor: color }}>
+            🎁 ¿Eres del club? <u>Entra a tu cuenta</u> para usar tus cupones.
+          </button>
+        )}
 
         <div className="mt-4">
           <p className="text-sm font-bold">¿Tienes un cupón?</p>

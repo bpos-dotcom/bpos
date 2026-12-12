@@ -265,6 +265,63 @@ export const TABLES: Table[] = [
     ["id"],
     { indexes: ["(account_id, created_at DESC)", "UNIQUE (account_id, kind, ref) WHERE ref <> ''"], checks: [oneOf("kind", ["bienvenida", "compra", "canje", "ajuste"])] }
   ),
+  // Cuponera del club (Club → Promocionales, nube/rpc/promo.ts): lotes de QR únicos (stickers o ticket),
+  // cada código se liga a una sola cuenta y deja la cuponera en esa cuenta (un cupón de cada uno, un solo uso)
+  t(
+    "bpos_promo_batches",
+    [
+      c("id", "uuid", { def: UUID }),
+      c("business_id", "uuid"),
+      c("name", "text"),
+      c("kind", "text", { def: v("stickers") }),
+      c("quantity", "int", { def: v(0) }),
+      c("width", "num", { def: v(5) }),
+      c("height", "num", { def: v(3) }),
+      c("round", "bool", { def: v(false) }),
+      c("archived", "bool", { def: v(false) }),
+      c("created_at", "ts", { def: NOW }),
+    ],
+    ["id"],
+    { indexes: ["(business_id, created_at DESC)"], checks: [oneOf("kind", ["stickers", "ticket"])] }
+  ),
+  t(
+    "bpos_promo_codes",
+    [
+      c("code", "text"),
+      c("business_id", "uuid"),
+      c("batch_id", "uuid"),
+      c("scans", "int", { def: v(0) }),
+      c("first_scan_at", "ts", { null: true }),
+      c("account_id", "uuid", { null: true }),
+      c("activated_at", "ts", { null: true }),
+      c("created_at", "ts", { def: NOW }),
+    ],
+    ["code"],
+    { indexes: ["(batch_id)", "(business_id)"] }
+  ),
+  t(
+    "bpos_promo_coupons",
+    [
+      c("id", "uuid", { def: UUID }),
+      c("business_id", "uuid"),
+      c("account_id", "uuid"),
+      c("cuponera_id", "text"),
+      c("coupon_id", "text"),
+      c("code", "text", { def: v("") }),
+      c("batch_id", "text", { def: v("") }),
+      c("name", "text", { def: v("") }),
+      c("data", "json", { def: v({}) }),
+      c("created_at", "ts", { def: NOW }),
+      c("expires_at", "ts", { null: true }),
+      c("used_at", "ts", { null: true }),
+      c("used_channel", "text", { def: v("") }),
+      c("used_ref", "text", { def: v("") }),
+      c("used_by", "text", { def: v("") }),
+      c("order_id", "text", { def: v("") }),
+    ],
+    ["id"],
+    { unique: [["account_id", "cuponera_id", "coupon_id"]], indexes: ["(business_id, batch_id)"] }
+  ),
   t(
     "bpos_menu_links",
     [c("slug", "text"), c("business_id", "uuid"), c("branch_id", "uuid"), c("created_at", "ts", { def: NOW })],

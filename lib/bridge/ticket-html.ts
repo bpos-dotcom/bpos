@@ -211,7 +211,11 @@ export function noticeText(ticket: DeliveryTicket, settings: BusinessSettings) {
 }
 
 /** Ticket del cliente: en delivery el de la bolsa (precios de la plataforma + aclaración); en mostrador, el de la venta. */
-export function bagTicketHtml(ticket: DeliveryTicket, settings: BusinessSettings, qrSvg = "", paper: PaperWidth = 80) {
+/** QR del ticket del cliente ya dibujado (el de siempre y/o el de la cuponera del club) */
+export type TicketQr = { svg: string; caption: string };
+
+export function bagTicketHtml(ticket: DeliveryTicket, settings: BusinessSettings, qrSvg: string | TicketQr[] = "", paper: PaperWidth = 80) {
+  const qrs: TicketQr[] = Array.isArray(qrSvg) ? qrSvg.filter((q) => q.svg) : qrSvg ? [{ svg: qrSvg, caption: ticketQrFor(ticket, settings).caption }] : [];
   const charges = ticket.charges.map((c) => `<div class="row"><span class="name">${esc(c.label)}</span><span class="price">${money(c.amount)}</span></div>`).join("");
   return page(
     settings,
@@ -226,7 +230,7 @@ export function bagTicketHtml(ticket: DeliveryTicket, settings: BusinessSettings
     ${(ticket.footerRows || []).map((r) => `<div class="row"><span class="name">${esc(r.label)}</span><span class="price">${esc(r.value)}</span></div>`).join("")}
     <div class="rule"></div>
     ${settings.ticketNotice && ticket.kind !== "mostrador" ? `<div class="notice">${esc(noticeText(ticket, settings))}</div>` : ""}
-    ${qrSvg ? `<div class="qr">${qrSvg}</div>${ticketQrFor(ticket, settings).caption ? `<div class="qr-caption">${esc(ticketQrFor(ticket, settings).caption)}</div>` : ""}` : ""}
+    ${qrs.map((q) => `<div class="qr">${q.svg}</div>${q.caption ? `<div class="qr-caption">${esc(q.caption)}</div>` : ""}`).join("")}
     ${settings.ticketFooter ? `<div class="center platform" style="margin-top:6px">${esc(settings.ticketFooter)}</div>` : ""}`
   );
 }
