@@ -497,6 +497,17 @@ CREATE TABLE IF NOT EXISTS bpos_services (
   CHECK (status IN ('trial', 'active', 'past_due', 'cancelled'))
 );
 
+CREATE TABLE IF NOT EXISTS bpos_growth_events (
+  id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  visitor TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS bpos_growth_events_i0 ON bpos_growth_events (kind, created_at);
+
 CREATE TABLE IF NOT EXISTS bpos_signup_codes (
   id TEXT NOT NULL,
   email TEXT NOT NULL,
