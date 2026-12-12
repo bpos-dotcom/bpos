@@ -5,8 +5,8 @@
 - **Fecha:** 11 dic 2026
 - **Agente:** Claude Code
 - **Qué se hizo:** cuponera del club (Configuración → Club → Promocionales): QR únicos en stickers por lotes y/o en el ticket del cliente (reemplazar, los dos o unificado), página /cupon/<código> para activar, cupones de un solo uso que se canjean en caja (número del club) y en el menú en línea (banner sin sesión, aviso y regalito con sesión, "Tus cupones" al pagar) y métricas por lote.
-- **Rama / PR:** feat/cuponera-club
-- **Qué falta:** crear en la nube de producción las 3 tablas nuevas (bpos_promo_batches, bpos_promo_codes, bpos_promo_coupons): `npx wrangler d1 execute bpos-nube --remote -c wrangler.nube.jsonc --file <archivo>` con el bloque de esas tablas de nube/schema.sql. Sin ellas la cuponera no funciona, pero el resto de B-POS sigue igual.
+- **Rama / PR:** feat/cuponera-club, PR #392 (unido y publicado)
+- **Qué falta:** nada de código. Las 3 tablas (bpos_promo_batches, bpos_promo_codes, bpos_promo_coupons) ya se crearon en la nube de producción el 11 dic 2026.
 - **Probado:** scripts/test-cuponera.ts (71 bien), test-nube-rpc, test-nube-rest y test-menu-digital; en la nube local: lote de stickers, activar con el QR, cupón en el menú en línea y en la caja, métricas. No probado: imprimir stickers en la impresora real ni el QR en un ticket impreso.
 - **Ojo:** scripts/test-sync-ligera-nube.ts ya fallaba en main (12 mal) antes de este cambio; no es de la cuponera.
 - **El dueño tiene que:** configurar sus cupones en Promocionales, imprimir un sticker de prueba y escanearlo con su celular.
