@@ -96,6 +96,7 @@ const BUSINESS_KEYS = new Set([
   "bpos_coupons",
   "bpos_customers",
   "bpos_loyalty",
+  "bpos_club_promos", // cuponera del club (lib/club-promos.ts)
   "bpos_customer_credit", // fiado: renglón por movimiento (lib/customer-credit.ts)
   "bpos_customer_credit_settings",
   "bpos_photo_gallery",
@@ -106,6 +107,7 @@ const APP_EVENTS = [
   "bpos:audit-updated",
   "bpos:brands-updated",
   "bpos:business-settings-updated",
+  "bpos:club-promos-updated",
   "bpos:cash-history-updated",
   "bpos:critical-errors-updated",
   "bpos:inventory-alerts-updated",

@@ -9,6 +9,7 @@ import { AGENT_RPC } from "./agent";
 import { AI_RPC } from "./ai";
 import { ADMIN_RPC } from "./admin";
 import { DEVICES_RPC } from "./devices";
+import { PROMO_RPC } from "./promo";
 
 export const RPC_FUNCTIONS: Record<string, RpcFn> = {
   ...COMMON_RPC,
@@ -18,4 +19,5 @@ export const RPC_FUNCTIONS: Record<string, RpcFn> = {
   ...AI_RPC,
   ...ADMIN_RPC,
   ...DEVICES_RPC,
+  ...PROMO_RPC,
 };

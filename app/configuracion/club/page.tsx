@@ -26,6 +26,7 @@ import {
 } from "@/lib/loyalty";
 import { PUSH_SERVER as PUBLIC_SITE } from "@/lib/push/rules";
 import { ClubSlugPicker } from "@/components/club/ClubSlugPicker";
+import PromosPanel from "@/components/club/PromosPanel";
 
 const card = "rounded-3xl border border-zinc-800 bg-zinc-950 p-6";
 const input = "w-full rounded-2xl border border-zinc-800 bg-black px-4 py-3 text-white";
@@ -65,6 +66,8 @@ export default function ClubPage() {
   const [qr, setQr] = useState("");
   const [rewardName, setRewardName] = useState("");
   const [rewardPoints, setRewardPoints] = useState("");
+  /** Pestaña: el club o los promocionales (cuponera) */
+  const [tab, setTab] = useState<"club" | "promos">(() => (typeof window !== "undefined" && window.location.hash === "#promocionales" ? "promos" : "club"));
   const settings = getBusinessSettings();
   const business = settings.businessName || "tu restaurante";
   const link = slug ? `${PUBLIC_SITE}/fidelidad/${slug}` : "";
@@ -109,6 +112,26 @@ export default function ClubPage() {
   return (
     <RequireRole allow={["Admin"]}>
       <AppShell title="Club de clientes" subtitle="Tu programa de fidelidad: tus clientes juntan puntos, sellos o saldo y regresan más seguido.">
+        <div className="mb-6 flex gap-2 rounded-2xl border border-zinc-800 bg-zinc-950 p-1">
+          {([
+            ["club", "⭐ Club"],
+            ["promos", "🎟️ Promocionales"],
+          ] as const).map(([k, name]) => (
+            <button
+              key={k}
+              onClick={() => {
+                setTab(k);
+                window.history.replaceState(null, "", k === "promos" ? "#promocionales" : window.location.pathname);
+              }}
+              className={`flex-1 rounded-xl py-3 font-black ${tab === k ? "bg-orange-500 text-black" : "text-zinc-400"}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        {tab === "promos" ? (
+          <PromosPanel />
+        ) : (
         <div className="space-y-6">
           <section className={card}>
             <label className="flex cursor-pointer items-start gap-3">
@@ -279,6 +302,7 @@ export default function ClubPage() {
             )}
           </section>
         </div>
+        )}
       </AppShell>
     </RequireRole>
   );

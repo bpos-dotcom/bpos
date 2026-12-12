@@ -62,7 +62,7 @@ type GateState =
  * Si no hay Supabase configurado, muestra B-POS directo (modo local).
  */
 /** Páginas que cualquiera puede ver sin cuenta (la portada de B-POS en "/", menús, club y kiosco) */
-export const PUBLIC_PATHS = ["/demo", "/m", "/sitio", "/fidelidad", "/kiosco", "/meseros", "/kds", "/evidencia", "/capel", "/entregado", "/escaner", "/terminos", "/privacidad", "/servicios/login"];
+export const PUBLIC_PATHS = ["/demo", "/m", "/sitio", "/fidelidad", "/cupon", "/kiosco", "/meseros", "/kds", "/evidencia", "/capel", "/entregado", "/escaner", "/terminos", "/privacidad", "/servicios/login"];
 export const isPublicPath = (pathname: string) =>
   pathname === "/" ||
   // Subpáginas de los sitios propios (burgerplanet.com.mx/nosotros): el navegador ve la ruta corta

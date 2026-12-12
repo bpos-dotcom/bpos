@@ -654,6 +654,8 @@ export type OnlineOrderLine = {
   comment?: string;
   /** A granel: la unidad de la cantidad (kg, g, L, m); quantity lleva decimales (0.25 = ¼ kg) */
   unit?: string;
+  /** Cupón de la cuponera del club: el producto va a $0 (lib/club-promos.ts) */
+  clubCoupon?: { id: string; name: string };
 };
 
 export type OnlineOrderType = "Recoger" | "Domicilio" | "Mesa";

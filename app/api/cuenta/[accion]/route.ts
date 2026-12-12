@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { randomInt } from "node:crypto";
 import { clubName, howItWorks, normalizeLoyalty, welcomeLabel, type LoyaltyConfig } from "@/lib/loyalty";
 import { walletReady, walletSaveUrl } from "@/lib/customer-accounts/wallet";
+import { ensureClubMember } from "@/lib/customer-accounts/club-join";
 import {
   Friendly,
   admin,
@@ -43,9 +43,6 @@ export const dynamic = "force-dynamic";
 
 type Body = Record<string, unknown>;
 type Member = { account_id: string; code: string; points: number; stamps: number; cashback: number; joined_at: string };
-
-const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-const newMemberCode = () => Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)]).join("");
 
 /** Lo que el cliente ve del club (sin datos internos) */
 function publicClub(c: LoyaltyConfig, business: string) {
@@ -271,24 +268,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ accion
         const memberQuery = () => db.from("bpos_loyalty_members").select("account_id, code, points, stamps, cashback, joined_at").eq("account_id", account.id).maybeSingle();
         let { data: member } = await memberQuery();
 
-        if (accion === "unirme" && !member) {
-          if (!config.enabled) throw new Friendly("Por ahora el club no está activo.");
-          const welcome = config.welcomeAmount;
-          const gift = {
-            points: config.kind === "puntos" ? Math.round(welcome) : 0,
-            stamps: config.kind === "sellos" ? Math.round(welcome) : 0,
-            cashback: config.kind === "cashback" ? Math.round(welcome * 100) / 100 : 0,
-          };
-          for (let i = 0; i < 5 && !member; i += 1) {
-            const { error } = await db.from("bpos_loyalty_members").insert({ account_id: account.id, business_id: shop.businessId, code: newMemberCode(), ...gift });
-            if (error && !/duplicate|unique/i.test(error.message)) throw new Error(error.message);
-            ({ data: member } = await memberQuery());
-          }
-          if (!member) throw new Error("No se pudo crear la tarjeta.");
-          if (gift.points || gift.stamps || gift.cashback || config.welcomeText) {
-            await db.from("bpos_loyalty_movements").insert({ business_id: shop.businessId, account_id: account.id, kind: "bienvenida", ...gift, ref: "bienvenida", note: config.welcomeText });
-          }
-        }
+        if (accion === "unirme" && !member) member = (await ensureClubMember(db, shop.businessId, account.id, config)).member;
 
         if (accion === "wallet") {
           if (!member) throw new Friendly("Primero únete al club.");

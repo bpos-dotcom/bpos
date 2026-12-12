@@ -6,6 +6,7 @@
  * mandó el navegador del cliente): sale en Cocina, imprime comandas y entra
  * a la caja del turno.
  */
+import { ONLINE_COUPON_LINE } from "@/lib/club-promos";
 import { addAuditEvent } from "@/lib/audit";
 import { getAdminProducts } from "@/lib/admin";
 import { buildSelection, extrasPrice, lineIdFor } from "@/lib/compound";
@@ -98,9 +99,11 @@ export function buildOnlineCart(data: OnlineOrderData) {
     }
     if (!isAvailableOnline(menu, product)) problems.push(`${product.name}: está agotado u oculto`);
     const selection = buildSelection(product, catalog, line.picks || {});
-    const price = Number(product.price) + extrasPrice(selection.modifiers, selection.parts);
+    // Cupón de la cuponera del club: va a $0 (el cliente ya lo canjeó al pedir)
+    const couponId = line.clubCoupon?.id ? String(line.clubCoupon.id).slice(0, 40) : "";
+    const price = couponId ? 0 : Number(product.price) + extrasPrice(selection.modifiers, selection.parts);
     const comment = String(line.comment || "").trim().slice(0, 140);
-    const lineId = lineIdFor(product.id, selection.parts, selection.modifiers) + (comment ? `|c:${comment}` : "");
+    const lineId = lineIdFor(product.id, selection.parts, selection.modifiers) + (comment ? `|c:${comment}` : "") + (couponId ? `${ONLINE_COUPON_LINE}${couponId}` : "");
     // Por pieza entera; a granel con decimales (¼ kg, 1.5 m)
     const quantity = cleanOnlineQty(line.quantity, bulkUnitOf(product));
     const existing = cart.find((c) => c.lineId === lineId);
