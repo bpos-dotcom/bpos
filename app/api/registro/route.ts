@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/billing/mercadopago";
 import { TRIAL_DAYS } from "@/lib/plans";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
 import { welcomeEmail } from "@/lib/email/welcome";
+import { cleanSource, recordSignup } from "@/lib/growth";
 
 /**
  * Crear cuenta de un negocio nuevo en B-POS, con el correo verificado por
@@ -120,6 +121,8 @@ export async function POST(request: NextRequest) {
       await db.from("bpos_signup_codes").update({ used_at: new Date().toISOString() }).eq("id", row.id);
       // Bienvenida con los primeros pasos (si no sale, la cuenta ya quedó creada igual)
       await sendEmail({ to: email, ...welcomeEmail({ businessName, address, phone }) }).catch(() => false);
+      // Aviso al dueño de B-POS y métrica (con el origen si llegó por "Powered by B-POS")
+      await recordSignup({ source: cleanSource(request.cookies.get("bpos_ref")?.value), businessName, businessType, email, phone }).catch(() => undefined);
       return NextResponse.json({ success: true, trialDays: TRIAL_DAYS });
     }
 

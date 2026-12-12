@@ -442,6 +442,13 @@ export const TABLES: Table[] = [
     ["business_id", "service"],
     { checks: [oneOf("service", ["lealtad", "menu", "kiosco", "asesor", "foodcost", "checador"]), oneOf("status", ["trial", "active", "past_due", "cancelled"])] }
   ),
+  // Crecimiento de B-POS: clics en "Powered by B-POS" de las páginas de los negocios y registros (solo el servidor)
+  t(
+    "bpos_growth_events",
+    [c("id", "uuid", { def: UUID }), c("kind", "text"), c("source", "text", { def: v("") }), c("visitor", "text", { def: v("") }), c("created_at", "ts", { def: NOW })],
+    ["id"],
+    { indexes: ["(kind, created_at)"] }
+  ),
   t(
     "bpos_signup_codes",
     [c("id", "uuid", { def: UUID }), c("email", "text"), c("code_hash", "text"), c("attempts", "int", { def: v(0) }), c("expires_at", "ts"), c("used_at", "ts", { null: true }), c("created_at", "ts", { def: NOW })],

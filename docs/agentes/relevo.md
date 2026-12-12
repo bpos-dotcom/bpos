@@ -1,18 +1,14 @@
 # Relevo entre agentes
 
-Última nota del agente que trabajó antes. Quien termine un turno la reemplaza (ver "Al terminar o al quedarte sin uso" en AGENTS.md).
+**Último cambio:** "Powered by B-POS" en las páginas de los negocios + métricas de crecimiento (rama `feat/powered-by-bpos`, unida a `main`).
 
-- **Fecha:** 11 dic 2026
-- **Agente:** Claude Code
-- **Qué se hizo:** cuponera del club (Configuración → Club → Promocionales): QR únicos en stickers por lotes y/o en el ticket del cliente (reemplazar, los dos o unificado), página /cupon/<código> para activar, cupones de un solo uso que se canjean en caja (número del club) y en el menú en línea (banner sin sesión, aviso y regalito con sesión, "Tus cupones" al pagar) y métricas por lote.
-- **Rama / PR:** feat/cuponera-club, PR #392 (unido y publicado)
-- **Qué falta:** nada de código. Las 3 tablas (bpos_promo_batches, bpos_promo_codes, bpos_promo_coupons) ya se crearon en la nube de producción el 11 dic 2026.
-- **Probado:** scripts/test-cuponera.ts (71 bien), test-nube-rpc, test-nube-rest y test-menu-digital; en la nube local: lote de stickers, activar con el QR, cupón en el menú en línea y en la caja, métricas. No probado: imprimir stickers en la impresora real ni el QR en un ticket impreso.
-- **Ojo:** scripts/test-sync-ligera-nube.ts ya fallaba en main (12 mal) antes de este cambio; no es de la cuponera.
-- **El dueño tiene que:** configurar sus cupones en Promocionales, imprimir un sticker de prueba y escanearlo con su celular.
+## Qué se hizo
+- Leyenda chica gris al final del menú digital (/m), sitio propio (/sitio y dominios propios como burgerplanet.com.mx), club (/fidelidad), cupón (/cupon) y "avisar entregado" (/entregado): "Powered by B-POS · Contrata ahora (14 días de prueba gratis)". No sale en la caja, kiosco, landing ni pantallas internas. `components/layout/PoweredByBpos.tsx`, reglas en `lib/growth-sources.ts`.
+- El clic pasa por `/api/bpos-prueba?from=<origen>`: se guarda en la tabla D1 `bpos_growth_events`, deja la cookie `bpos_ref` (30 días) y lleva a bpos.com.mx.
+- Correo al dueño de B-POS (variable `BPOS_AVISOS_EMAIL`, si no: equipo@bpos.com.mx) por cada clic (uno por persona al día) y por cada negocio nuevo registrado (`app/api/registro`).
+- Métricas en Configuración → Administrador de B-POS → "Crecimiento de B-POS" (`/api/admin/crecimiento`, `components/admin/GrowthCard.tsx`).
+- Prueba: `npx tsx scripts/test-powered.ts`.
 
-## Pendientes conocidos (por si el dueño pregunta)
-
-- Bot de WhatsApp, después de que Meta apruebe la revisión de la app: botones interactivos; que el pedido confirmado por el cliente llegue a Pedidos en línea con la etiqueta WhatsApp y suene la voz `WA_VOICE` (lib/notifications/settings.ts); que el bot conozca las opciones (modifierGroups) y los días de las promos (saleSchedule) en `lib/wa/bot.ts`; el envío de Burger Planet se cotiza, no inventar costo. Mientras Meta revisa, NO cambiar el bot ni el negocio de prueba.
-- Voces guardadas sin usar todavía: DiDi Food, Rappi y Uber Eats (`DIDI_VOICE`, `RAPPI_VOICE`, `UBER_VOICE`), solo para cuando exista la conexión oficial con cada app.
-- PAUSADO por el dueño hasta que Meta termine la revisión: "imprimir sin Agent sin avisos" (un solo aviso suave por sesión cuando la sucursal no tiene B-POS Agent, en vez de un aviso rojo en cada venta). Está guardado en `git stash` ("sin-agent-sin-avisos (pausado por el usuario)"); toca app/pos/page.tsx, components/print/ReprintDialog.tsx y lib/agent/client.ts. No aplicarlo ni borrarlo sin que el dueño lo pida.
+## Pendiente
+- Crear la tabla `bpos_growth_events` en la D1 de producción (SQL en `nube/schema.sql`, busca bpos_growth_events). Sin la tabla la leyenda y los correos funcionan, pero no se guardan las métricas.
+- No se probó el correo real (en local no hay clave de Resend).
