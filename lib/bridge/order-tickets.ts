@@ -8,7 +8,7 @@ import { stationsByLine } from "@/lib/bridge/station-routing";
 import { bagTicketHtml, stationTicketHtml, type PaperWidth, type TicketQr } from "@/lib/bridge/ticket-html";
 import { ticketBrandName } from "@/lib/brands";
 import { ticketLayoutKind, ticketQrFor } from "@/lib/ticket-layout";
-import { getClubPromos, promoCodeUrl, promosActive, takeTicketCode } from "@/lib/club-promos";
+import { getClubPromos, promoCodeUrl, promosActive, ticketCodeFor } from "@/lib/club-promos";
 import { deviceAccount } from "@/lib/cloud/devices";
 import { loadCloudAccount } from "@/lib/cloud/account";
 
@@ -34,17 +34,18 @@ export async function qrSvg(text: string) {
  * ticket, un QR único (reemplaza al de siempre, van los dos o uno solo que
  * lleva a la página unificada). Sin códigos guardados ni internet: el de siempre.
  */
-export async function customerTicketQrs(ticket: { kind?: string; platform: string }, settings: BusinessSettings): Promise<TicketQr[]> {
+export async function customerTicketQrs(ticket: { kind?: string; platform: string; orderId?: string }, settings: BusinessSettings, test = false): Promise<TicketQr[]> {
   const base = ticketQrFor(ticket, settings);
   const baseList: TicketQr[] = base.text ? [{ svg: await qrSvg(base.text), caption: base.caption }] : [];
   const promos = getClubPromos();
-  if (!promos.ticket.on || !promosActive(promos) || !promos.ticket.kinds.includes(ticketLayoutKind(ticket))) return baseList;
+  // Prueba desde Promocionales: sale aunque falte un cupón o ese tipo de ticket no esté marcado
+  if (!test && (!promos.ticket.on || !promosActive(promos) || !promos.ticket.kinds.includes(ticketLayoutKind(ticket)))) return baseList;
   let businessId = deviceAccount()?.businessId || "";
   if (!businessId) {
     const acc = await loadCloudAccount().catch(() => null);
     businessId = acc?.status === "ready" ? acc.businessId : "";
   }
-  const code = businessId ? await takeTicketCode(businessId) : "";
+  const code = businessId ? await ticketCodeFor(businessId, ticket.orderId ? `${ticket.platform}|${ticket.orderId}` : "") : "";
   if (!code) return baseList;
   const promo: TicketQr = { svg: await qrSvg(promoCodeUrl(code)), caption: promos.ticket.caption };
   return promos.ticket.mode === "both" ? [...baseList, promo] : [promo];

@@ -295,6 +295,8 @@ export const TABLES: Table[] = [
       c("account_id", "uuid", { null: true }),
       c("activated_at", "ts", { null: true }),
       c("created_at", "ts", { def: NOW }),
+      // QR en el ticket: cuándo salió impreso (la caja guarda códigos por adelantado)
+      c("printed_at", "ts", { null: true }),
     ],
     ["code"],
     { indexes: ["(batch_id)", "(business_id)"] }
