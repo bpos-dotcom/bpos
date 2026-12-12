@@ -387,6 +387,53 @@ export async function takeTicketCode(businessId: string, waitMs = 2500) {
   return code;
 }
 
+/** Ticket ya impreso → su código (la reimpresión sale con el mismo QR, no gasta otro) */
+const usedKey = (businessId: string) => `cuponera-ticket-usados:${businessId}`;
+const printedKey = (businessId: string) => `cuponera-ticket-impresos:${businessId}`;
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    return (JSON.parse(localStorage.getItem(key) || "null") as T) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Avisa a la nube qué códigos salieron impresos (si no hay internet, se manda después) */
+export function flushPrintedTicketCodes(businessId: string) {
+  if (typeof window === "undefined" || !businessId) return Promise.resolve();
+  const pending = readJson<string[]>(printedKey(businessId), []);
+  if (!pending.length) return Promise.resolve();
+  const batch = pending.slice(0, 90);
+  return rpc<number>("bpos_promo_ticket_printed", { p_business_id: businessId, p_codes: batch })
+    .then(() => {
+      const left = readJson<string[]>(printedKey(businessId), []).filter((c) => !batch.includes(c));
+      localStorage.setItem(printedKey(businessId), JSON.stringify(left));
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * Código para el ticket de un pedido: si ese pedido ya se imprimió, el mismo
+ * (reimpresión); si no, uno nuevo de la reserva, que se cuenta como repartido.
+ */
+export async function ticketCodeFor(businessId: string, ticketKey: string) {
+  if (typeof window === "undefined" || !businessId) return "";
+  const used = readJson<Record<string, string>>(usedKey(businessId), {});
+  if (ticketKey && used[ticketKey]) return used[ticketKey];
+  const code = await takeTicketCode(businessId);
+  if (!code) return "";
+  if (ticketKey) {
+    used[ticketKey] = code;
+    const keys = Object.keys(used);
+    for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete used[k];
+    localStorage.setItem(usedKey(businessId), JSON.stringify(used));
+  }
+  const pending = readJson<string[]>(printedKey(businessId), []);
+  localStorage.setItem(printedKey(businessId), JSON.stringify([...pending, code].slice(-500)));
+  void flushPrintedTicketCodes(businessId);
+  return code;
+}
+
 // ------------------------------------------------------------ stickers
 
 const escHtml = (s: string) => s.replace(/[<>&"]/g, (ch) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[ch]!);

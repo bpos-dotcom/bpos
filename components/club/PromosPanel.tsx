@@ -13,6 +13,9 @@ import { getAdminProducts } from "@/lib/admin";
 import { getBusinessSettings } from "@/lib/business-settings";
 import { loadCloudAccount } from "@/lib/cloud/account";
 import { getDigitalMenu } from "@/lib/digital-menu";
+import { customerTicketQrs, paperWidth } from "@/lib/bridge/order-tickets";
+import { bagTicketHtml } from "@/lib/bridge/ticket-html";
+import { printDeliveryTickets } from "@/lib/localService";
 import { getLoyalty, LOYALTY_EVENT } from "@/lib/loyalty";
 import { ClubSlugPicker } from "@/components/club/ClubSlugPicker";
 import { normalizeTicketLayouts } from "@/lib/ticket-layout";
@@ -317,6 +320,34 @@ export default function PromosPanel() {
     }
   }
 
+  /** Ticket de prueba en la impresora de Caja (B-POS Agent), con el QR de la cuponera como saldría de verdad */
+  async function printTicketTest() {
+    setBusy("ticket-test");
+    try {
+      const orderId = `PRUEBA-${Date.now().toString().slice(-6)}`;
+      const ticket = {
+        kind: "mostrador" as const,
+        platform: "Mostrador",
+        orderId,
+        customer: "Prueba de cuponera",
+        receivedAt: new Date().toISOString(),
+        items: [{ index: 0, qty: 1, name: "Ticket de prueba", price: 0, choices: [], notes: [], stations: [], pending: false }],
+        charges: [],
+        total: 0,
+        payment: "Prueba (no es venta)",
+      };
+      const qrs = await customerTicketQrs(ticket, settings, true);
+      if (!qrs.some((q) => q.caption === c?.ticket.caption)) throw new Error("No se pudo sacar un código de la cuponera: revisa tu internet e intenta otra vez.");
+      const r = await printDeliveryTickets({ platform: "Prueba de cuponera", orderId, tickets: [{ target: "Caja", html: bagTicketHtml(ticket, settings, qrs, paperWidth()) }], force: true });
+      if (r && r.success === false) throw new Error(r.error || "El Agent no pudo imprimir.");
+      notify("Ticket de prueba enviado a la impresora de Caja. Escanéalo con tu celular.", "ok");
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "No se pudo imprimir la prueba.", "error");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function archive(b: PromoBatch, archived: boolean) {
     try {
       await updatePromoBatch(b.id, { archived });
@@ -429,7 +460,13 @@ export default function PromosPanel() {
                 })}
               </div>
             </div>
-            <p className="text-xs text-zinc-500">La caja guarda códigos para seguir imprimiendo aunque se vaya el internet un rato. Si se le acaban sin internet, el ticket sale con tu QR de siempre.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button disabled={busy === "ticket-test"} onClick={() => void printTicketTest()} className="rounded-xl border border-orange-500 px-4 py-2 text-sm font-black text-orange-300 disabled:opacity-50">
+                {busy === "ticket-test" ? "Imprimiendo..." : "🖨️ Imprimir ticket de prueba"}
+              </button>
+              <span className="text-xs text-zinc-500">Sale en la impresora de Caja con un QR real: escanéalo para ver lo que verá tu cliente.</span>
+            </div>
+            <p className="text-xs text-zinc-500">La caja guarda códigos para seguir imprimiendo aunque se vaya el internet un rato. Si se le acaban sin internet, el ticket sale con tu QR de siempre. Si reimprimes un ticket, sale con el mismo QR.</p>
           </div>
         )}
         {!c.coupons.length && (c.stickers || c.ticket.on) && <p className="mt-3 text-sm font-bold text-yellow-300">Agrega al menos un cupón para que los QR entreguen algo.</p>}
@@ -665,7 +702,7 @@ export default function PromosPanel() {
                 </tbody>
               </table>
             </div>
-            {ticketBatch && <p className="mt-2 text-xs text-zinc-500">“QR en el ticket” cuenta los códigos que ya pidió la caja para imprimir.</p>}
+            {ticketBatch && <p className="mt-2 text-xs text-zinc-500">“QR en el ticket” cuenta los tickets que ya salieron impresos con su QR (las reimpresiones no cuentan doble).</p>}
             <button onClick={() => void loadBatches(businessId)} className="mt-3 text-xs font-black text-orange-300 underline">
               Actualizar
             </button>

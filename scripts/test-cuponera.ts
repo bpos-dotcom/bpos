@@ -183,7 +183,13 @@ async function main() {
   check("métricas DiDi: se unieron 3 códigos", didi.activated === 3, didi);
   check("métricas DiDi: 1 canjeado en caja", didi.redeemed === 1 && didi.redeemed_in_store === 1, didi);
   const ticket = stats.batches.find((x) => x.kind === "ticket")!;
-  check("métricas ticket: 50 códigos, 1 se unió", ticket.codes === 50 && ticket.activated === 1, ticket);
+  check("métricas ticket: solo cuenta el que ya se usó (no los 50 de reserva)", ticket.codes === 1 && ticket.activated === 1, ticket);
+  const p1 = await sa.rpc("bpos_promo_ticket_printed", { p_codes: [t1[1], t1[2].toLowerCase()] });
+  const p2 = await sa.rpc("bpos_promo_ticket_printed", { p_codes: [t1[1]] });
+  check("marcar impresos: 2, y el mismo otra vez no cuenta", p1.data === 2 && p2.data === 0, [p1, p2]);
+  check("otro negocio no marca impresos ajenos", (await sb.rpc("bpos_promo_ticket_printed", { p_codes: [t1[3]] })).data === 0);
+  const stats2 = (await sa.rpc("bpos_promo_batches", {})).data as { batches: { kind: string; codes: number }[] };
+  check("métricas ticket: 3 repartidos (1 escaneado + 2 impresos)", stats2.batches.find((x) => x.kind === "ticket")?.codes === 3, stats2);
   const archived = await sa.rpc("bpos_promo_batch_update", { p_batch_id: batch.id, p_archived: true, p_name: "DiDi lote 1 (viejo)" });
   const after = ((await sa.rpc("bpos_promo_batches", {})).data as { batches: { id: string; archived: boolean; name: string }[] }).batches.find((x) => x.id === batch.id)!;
   check("archivar y renombrar lote", !archived.error && after.archived && after.name === "DiDi lote 1 (viejo)");

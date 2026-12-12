@@ -312,6 +312,7 @@ CREATE TABLE IF NOT EXISTS bpos_promo_codes (
   account_id TEXT,
   activated_at TEXT,
   created_at TEXT NOT NULL,
+  printed_at TEXT,
   PRIMARY KEY (code)
 );
 

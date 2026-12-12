@@ -131,7 +131,8 @@ const batches: RpcFn = async (ctx, args) => {
   const rows = await ctx.db.all<Row>("SELECT * FROM bpos_promo_batches WHERE business_id = ? ORDER BY created_at DESC", [business]);
   const codes = await ctx.db.all<Row>(
     `SELECT batch_id, COUNT(*) AS total, SUM(CASE WHEN scans > 0 OR account_id IS NOT NULL THEN 1 ELSE 0 END) AS scanned,
-            SUM(CASE WHEN account_id IS NOT NULL THEN 1 ELSE 0 END) AS activated, SUM(scans) AS scans
+            SUM(CASE WHEN account_id IS NOT NULL THEN 1 ELSE 0 END) AS activated, SUM(scans) AS scans,
+            SUM(CASE WHEN printed_at IS NOT NULL OR scans > 0 OR account_id IS NOT NULL THEN 1 ELSE 0 END) AS printed
        FROM bpos_promo_codes WHERE business_id = ? GROUP BY batch_id`,
     [business]
   );
@@ -155,7 +156,8 @@ const batches: RpcFn = async (ctx, args) => {
         name: b.name,
         kind: b.kind,
         quantity: n(b.quantity),
-        codes: n(c.total),
+        // En el ticket solo cuentan los que ya salieron impresos (la caja guarda códigos de reserva)
+        codes: b.kind === "ticket" ? n(c.printed) : n(c.total),
         width: n(b.width),
         height: n(b.height),
         round: Boolean(n(b.round)),
@@ -229,6 +231,18 @@ const ticketCodes: RpcFn = async (ctx, args) => {
   const made = await insertCodes(ctx.db, business, batch.id, count);
   await ctx.db.run("UPDATE bpos_promo_batches SET quantity = quantity + ? WHERE id = ?", [made.length, batch.id]);
   return made;
+};
+
+/** La caja avisa qué códigos del ticket ya salieron impresos (para las métricas) */
+const ticketPrinted: RpcFn = async (ctx, args) => {
+  const business = await callerBusiness(ctx, args.p_business_id);
+  const list = (Array.isArray(args.p_codes) ? args.p_codes : []).map((x) => str(x, 12).toUpperCase()).filter(Boolean).slice(0, 90);
+  if (!list.length) return 0;
+  const r = await ctx.db.run(
+    `UPDATE bpos_promo_codes SET printed_at = ? WHERE business_id = ? AND printed_at IS NULL AND code IN (${list.map(() => "?").join(",")})`,
+    [nowIso(), business, ...list]
+  );
+  return r.changes;
 };
 
 /** Cupones del socio (la caja lo eligió por teléfono o número del club) */
@@ -367,6 +381,7 @@ export const PROMO_RPC: Record<string, RpcFn> = {
   bpos_promo_batch_update: batchUpdate,
   bpos_promo_batch_codes: batchCodes,
   bpos_promo_ticket_codes: ticketCodes,
+  bpos_promo_ticket_printed: ticketPrinted,
   bpos_promo_member_coupons: memberCoupons,
   bpos_promo_redeem: redeem,
   bpos_promo_code_info: codeInfo,
